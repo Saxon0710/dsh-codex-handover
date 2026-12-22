@@ -46,16 +46,21 @@ This is a working local prototype, verified on Windows with DSH `0.3.0-rc.4`
   via `agent.inject()` and sends the original prompt unchanged.
 - **a11y (code only)** — focus trap + focus restore, `aria-describedby`,
   heading semantics, `aria-busy`, progressbar `aria-valuetext`.
+- **Rename e2e (Host side)** — after renaming to `dsh-codex-handover`: preview ok,
+  import created a new session (manifest `complete`), repeat import returned it
+  (`deduplicated: true`), `continue` ran a turn and the model called
+  `codex_archive_info` successfully; reminder was injected as a separate
+  message and the prompt stayed unchanged.
 
 ## Still required before a public release (blocking)
 
-1. **Real-DSH end-to-end check on this revision.** The latest features are
-   covered by unit tests and a couple of live probes (normal session →
-   `unknown tool "codex_archive_info"`; `continue` → injected reminder in a
-   separate user/message, original prompt unchanged, correct answer), but a
-   fresh GUI import/preview/continue pass was not repeated after the last
-   changes. The rename to `dsh-codex-handover` has not been exercised in a
-   running DSH profile yet.
+1. **GUI pass after the rename / last changes.** Host-side e2e was re-run on
+   the renamed package: `codex_handover_preview` → `codex_handover_import`
+   (new session, manifest complete) → repeat import (deduplicated) →
+   `codex_handover_continue` (the model called `codex_archive_info`) — all ok.
+   The Client dialog (preview card / progress / success / open session) was
+   not re-screenshotted after the rename; the visual / keyboard checks below
+   are still open.
 2. **Untested branches / no version matrix.** Archived Codex threads
    (`archived_sessions/*.zst`), `history_mode: legacy`, other Codex minor
    lines, and other DSH versions have no fixtures or matrix.
