@@ -4,12 +4,12 @@ Thanks for helping with `dsh-codex-handover`.
 
 ## Development setup
 
-- Windows only (the package declares `os: ["win32"]`).
-- Node.js ≥ 22.5 (for the built-in `node:sqlite` used by the fixture helper) and `git` on PATH.
+- Supported platforms: Windows, macOS, Linux (POSIX path handling; CI matrix covers all three).
+- Node.js ≥ 22.15 (for the built-in `node:sqlite` and zlib zstd used by the fixtures) and `git` on PATH.
 - No npm dependencies.
 
 ```powershell
-npm test            # node --test (15 tests, ~9 s, no DSH install required)
+npm test            # node --test (23 tests, ~9 s, no DSH install required)
 node --check index.js
 node --check client.js
 node --check lib/codex.mjs

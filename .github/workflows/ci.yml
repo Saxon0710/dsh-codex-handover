@@ -14,8 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The plugin currently uses Windows-only path handling; see README "limitations".
-        os: [windows-latest]
+        os: [windows-latest, ubuntu-latest, macos-latest]
         node: ['24.x']
     runs-on: ${{ matrix.os }}
     steps:

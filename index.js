@@ -391,8 +391,8 @@ async function archiveSearch(manifest, query, limit) {
 
 // ---------------------------------------------------------------- plugin
 export function apply(ctx, config = {}) {
-  if (process.platform !== 'win32') {
-    throw new Error('dsh-codex-handover supports Windows only (process.platform === "win32"); the path handling and the tested Codex rollout layout are Windows-specific.');
+  if (!['win32', 'darwin', 'linux'].includes(process.platform)) {
+    throw new Error('dsh-codex-handover supports Windows, macOS and Linux (process.platform = ' + process.platform + ' is not supported).');
   }
   const cfg = { budget: 450000, maxOutput: 4000, signalCalls: 400, ...config };
   const log = (m) => { try { ctx.logger?.info?.('[codex-handover] ' + m); } catch {} };
@@ -405,7 +405,7 @@ export function apply(ctx, config = {}) {
   ctx.tools.register({
     name: 'codex_handover_preview',
     description: 'Read-only preview of taking over a local Codex worktree thread: resolves the thread from the worktree (codex-thread.json / state_5.sqlite / rollout), reports snapshot size, git state, working-directory conflicts, warnings, and the latest-window seed estimate. Use it before codex_handover_import. Arguments: worktreePath (directory) and/or threadId.',
-    parameters: { type: 'object', properties: { worktreePath: { type: 'string', description: 'Codex worktree directory, e.g. C:\\Users\\you\\.codex\\worktrees\\<id>\\<repo>' }, threadId: { type: 'string', description: 'Codex thread id (optional alternative)' } }, additionalProperties: false },
+    parameters: { type: 'object', properties: { worktreePath: { type: 'string', description: 'Codex worktree directory, e.g. ~/.codex/worktrees/<id>/<repo> (Windows: C:\\Users\\you\\.codex\\worktrees\\<id>\\<repo>)' }, threadId: { type: 'string', description: 'Codex thread id (optional alternative)' } }, additionalProperties: false },
     output: { schema: outObj({ ok: { type: 'boolean' }, threadId: { type: 'string' }, title: { type: 'string' }, targetWorkingDirectory: { type: 'string' }, snapshot: { type: 'object' }, git: { type: 'object' }, warnings: { type: 'array' }, seedEstimate: { type: 'object' } }), render: jsonText },
     timeoutMs: 300000,
     async execute(args) {

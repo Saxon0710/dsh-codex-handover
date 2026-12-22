@@ -60,7 +60,10 @@ records the advisory handover owner (`sessionId`, time, last ordinal).
 
 ## Guards and robustness
 
-- **Windows only**: `package.json` `os: ["win32"]`; `apply()` throws off win32.
+- **Platform**: Windows / macOS / Linux (`os: ["win32","darwin","linux"]`). `normKey` is case-sensitive
+  POSIX path normalization with realpath canonicalization on POSIX and lower-cased win32
+  normalization on Windows; path-literal and attachment scanning have POSIX branches.
+  Linux was verified under WSL Ubuntu 24.04 + Node 24; macOS awaits CI.
 - **Version guard** (`codexCompat`): tested CLI `0.171.0-alpha.13.2` / line
   `0.171` / `history_mode: paginated`. A different major.minor line blocks
   import unless `allowUntestedCodexVersion` (config, tool arg, `--allow-untested`,
@@ -87,13 +90,13 @@ records the advisory handover owner (`sessionId`, time, last ordinal).
 
 ## Tests
 
-`npm test` runs `node --test` (zero dependencies, Node ≥ 22.5 for `node:sqlite`):
+`npm test` runs `node --test` (zero dependencies, Node ≥ 22.15 for `node:sqlite` + zstd):
 `tests/helpers/fixture.mjs` builds a 29-line synthetic rollout, a temp git
 repository + detached worktree, and a temp `state_5.sqlite`; converter tests
 cover analysis, seed structure, estimates, index offsets, title truncation and
 the version guard; importer tests use fake DSH services to cover import,
 manifest/index/lock writes, idempotency/forceNew and failure cleanup.
-CI: `.github/workflows/ci.yml` (windows-latest, Node 24).
+CI: `.github/workflows/ci.yml` (windows-latest / ubuntu-latest / macos-latest, Node 24).
 
 ## Known limits
 
@@ -101,5 +104,6 @@ See `README.md` / `README.en.md` (“limitations”) and `OPEN-SOURCE-STATUS.md`
 encrypted reasoning and compaction summaries are unreadable, developer
 instructions are not seeded, `isError` is always false, step splitting is
 heuristic, archive search is a linear scan, history tool names may mislead the
-model, the lock is advisory, and POSIX is not supported. There is no real-DSH
+model, the lock is advisory, and macOS is not yet verified (Linux was run under WSL).
+There is no real-DSH
 end-to-end test or coverage threshold yet.

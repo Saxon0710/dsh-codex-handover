@@ -5,7 +5,9 @@
   "description": "Preview and take over a local Codex worktree thread as a native DSH session, with a read-only archive for the full history.",
   "license": "MIT",
   "os": [
-    "win32"
+    "win32",
+    "darwin",
+    "linux"
   ],
   "author": "saxon",
   "homepage": "https://github.com/Saxon0710/dsh-codex-handover#readme",

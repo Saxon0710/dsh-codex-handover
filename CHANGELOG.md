@@ -14,10 +14,13 @@ session.
 - Hardening: idempotent import / `forceNew`, manifest state machine and
   failure cleanup, source drift reporting and automatic drift notice, import
   cancellation, advisory thread lock and activity warnings, Windows-only
-  guard, Codex version guard, archive tools scoped to imported agents,
+  guard (replaced by cross-platform path handling), Codex version guard, archive tools scoped to imported agents,
   context injection for `continue`, a11y code improvements.
-- Tests: 15 `node:test` tests over a synthetic fixture; GitHub Actions CI
-  (windows-latest, Node 24).
+- Tests: 23 `node:test` tests over synthetic fixtures (incl. zstd, legacy and minor-version
+  variants); GitHub Actions CI matrix windows / ubuntu / macos-latest, Node 24.
+- Cross-platform: Windows / macOS / Linux path handling (POSIX case-sensitive keys,
+  realpath canonicalization, POSIX path-literal / attachment scanning); Linux verified
+  under WSL Ubuntu 24.04 + Node 24. macOS awaits CI/real-machine verification.
 
-Not yet released: metadata placeholders, no real-DSH e2e, no POSIX support.
-See `OPEN-SOURCE-STATUS.md`.
+Not yet released — see `OPEN-SOURCE-STATUS.md` for the remaining gaps (macOS verification,
+real legacy samples, GUI/visual checks, no GitHub Actions run yet).

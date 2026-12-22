@@ -129,7 +129,9 @@ export function writeStateDb(codexHome, { rolloutFile, cwd, ownerThreadId = THRE
   )`);
   db.exec('create table thread_spawn_edges (parent_thread_id text, child_thread_id text, status text)');
   const ins = db.prepare(`insert into threads (id, rollout_path, created_at, updated_at, title, name, cwd, git_sha, git_branch, git_origin_url, source, model, reasoning_effort, approval_mode, sandbox_policy, archived, tokens_used, cli_version, first_user_message, history_mode, agent_path, thread_source, originator, updated_at_ms) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
-  ins.run(ownerThreadId, '\\\\?\\' + rolloutFile, 1767225600, 1767225660, 'Fixture thread title', 'Fixture thread name', '\\\\?\\' + cwd, '0'.repeat(40), 'codex/test', 'https://example.invalid/repo.git', 'vscode', 'gpt-fixture', 'medium', 'never', JSON.stringify({ type: 'disabled' }), 0, 1, '0.0.0-fixture', 'Fixture first message', 'paginated', null, 'user', 'fixture', 1767225660000);
+  // Windows long-path prefix only on win32 (on POSIX paths stay plain absolute paths).
+  const lp = process.platform === 'win32' ? '\\\\?\\' : '';
+  ins.run(ownerThreadId, lp + rolloutFile, 1767225600, 1767225660, 'Fixture thread title', 'Fixture thread name', lp + cwd, '0'.repeat(40), 'codex/test', 'https://example.invalid/repo.git', 'vscode', 'gpt-fixture', 'medium', 'never', JSON.stringify({ type: 'disabled' }), 0, 1, '0.0.0-fixture', 'Fixture first message', 'paginated', null, 'user', 'fixture', 1767225660000);
   db.prepare('insert into thread_spawn_edges (parent_thread_id, child_thread_id, status) values (?,?,?)').run(ownerThreadId, 'child-fixture', 'open');
   db.close();
   return dbPath;
