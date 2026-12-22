@@ -13,6 +13,23 @@
 - 只读 Codex 数据（`~/.codex`）；不改 git；不继承 Codex 的权限 / 模型 / 工具。
 - 界面文案：中 / 英（DSH `ctx.locale`，命名空间 `codex-handover`）。
 
+## 安装 / 启用
+
+前置：DSH `0.3.0-rc.4` desktop（唯一实测版本）、运行 DSH 的 Node ≥ 22.15、`git` 在 PATH 上，Windows / macOS / Linux 之一。
+
+`dsh-codex-handover` 尚未发布到 npm（2026-12-22 查 registry 为 404），目前请从 GitHub 源码安装：
+
+1. 克隆仓库：
+
+   ```powershell
+   git clone https://github.com/Saxon0710/dsh-codex-handover.git
+   ```
+
+2. 在 DSH 里安装本地 bundle：让 Agent 调用 `plugin_manager` 的 `install_bundle`，`target` 填克隆目录的绝对路径；或在 DSH 插件管理界面里使用本地目录安装入口。成功结果是 bundle `dsh-codex-handover`、`application: applied`。
+3. 确认 bundle `dsh-codex-handover` 已启用（插件行 `codex-handover` enabled）。若安装/reload 后侧栏按钮没出现，刷新页面或重启 DSH。
+4. 验证：侧栏底部的 **“接手 Codex”** 按钮；或在任意会话输入 `/codex-takeover help`；或让 Agent 调用 `codex_handover_preview`。
+5. 卸载/禁用：在插件管理里禁用或移除 bundle `dsh-codex-handover`。仅 disable 不会删除已导入会话与 `$DSH_HOME/storages/codex-handover/` 档案。
+
 ## 用法
 
 在任意 DSH 会话里：
@@ -49,7 +66,7 @@
 
 `codex_handover_continue({sessionId, prompt})` 会用 profile 默认模型（`agentDefaultModel.currentSelection()`）恢复该会话；先用 `agent.inject()` 注入“接手提醒 + 本会话权威事实”上下文（**不改用户原文**），再 `agent.followup()` 发送原始 prompt。若 `agent.inject` 不可用则回退为前缀拼接。
 
-`codex_handover_manage({action:'list'})` 列出 manifest 支撑的导入会话（带 diagnostics）；`{action:'archive', sessionId}` 通过 workspace registry 归档一个会话（可逆，UI 里可 unarchive）——目前**不校验** sessionId 是否为本插件导入的会话。
+`codex_handover_manage({action:'list'})` 列出 manifest 支撑的导入会话（带 diagnostics）；`{action:'archive', sessionId}` 通过 workspace registry 归档一个会话（可逆，UI 里可 unarchive）——只接受 manifest 支撑的导入会话（含 failed 的半成品）；其它 sessionId 会被拒绝。
 
 ## 默认值 / 限制（当前版本的诚实边界）
 
@@ -68,7 +85,7 @@
 - 模型 / preset：导入会话不带 `agentOptions`（与官方 DeepSeek chat import 相同），靠 DSH 默认或用户选择；没有默认模型的 profile 直接 resume 会报 `has no provider/model`。
 - 对话框：中 / 英 i18n；有“选择目录…”按钮；导入有真实分阶段进度（analyze 按字节 1→58%，seed 62%，create 64→79%，agent 80→87%，attach 89→92%，archive 93→100%）；预览仍为转圈。浅色主题、英文界面、键盘 / a11y 全流程未系统验证。
 - `codex_archive_search` 每次线性扫整份 rollout（本机 235 MB）；没有 FTS 索引。
-- 本版本只在本机做过人工验证（用户截图 + AskHuman 确认），**没有自动化测试 / CI**。
+- 自动化测试见“开发与测试”一节（23 个测试；Windows / Linux WSL 本地跑过，GitHub Actions 三 OS 通过）。真实 DSH Host e2e 只在 Windows 上人工跑过；CI 不跑真实 DSH。
 
 ## 配置
 
@@ -80,6 +97,25 @@
 | `maxOutput` | 4000 | 单条工具输出进 seed 的字符上限（完整原文仍可 archive 读到） |
 | `signalCalls` | 400 | preview 扫多少个最近工具入参来推断“实际工作目录”信号 |
 | `allowUntestedCodexVersion` | false | 为 true 时允许导入不在已测试 0.171 系列的 Codex rollout（默认拒绝） |
+
+## 兼容性 / 版本矩阵
+
+| 组件 | 版本 / 情况 | 状态 |
+|---|---|---|
+| DSH | `0.3.0-rc.4` desktop | ✅ 实测（Windows 真实 preview → import → continue → archive 工具） |
+| DSH | 其他版本 | ⚠️ 未测试（`engines.dsh` 为 `^0.3.0-rc.4`） |
+| Codex rollout | `cli_version 0.171.0-alpha.13.2` / `history_mode: paginated` | ✅ 实测（本机线程；fixture 同样） |
+| Codex rollout | `cli_version 0.172.0`（fixture） | 🚫 默认拒绝导入（预览 warning；`allowUntestedCodexVersion` / `--allow-untested` 可放行） |
+| Codex rollout | `cli_version 0.169.0-alpha.11.1`（真实 archived `.jsonl.zst`） | ⚠️ 只验证过 preview（解析成功）；import 被版本守卫默认拒绝 |
+| Codex archive | `.jsonl.zst`（`archived_sessions/`） | ✅ 支持并测试（zstd 解压） |
+| Codex history_mode | `paginated` | ✅ 实测 |
+| Codex history_mode | `legacy` | ⚠️ 只有同形合成 fixture（只 warning）；没有真实 legacy 样本 |
+| Node | 24.5（Windows 本机、WSL Ubuntu 24.04）、CI Node 24.x | ✅ 23/23 tests；`engines.node >= 22.15` 是 zstd/sqlite 最低要求 |
+| OS | Windows | ✅ 真机 DSH e2e |
+| OS | Linux（WSL Ubuntu 24.04） | ✅ 23/23 tests（本地）；无真实 DSH e2e |
+| OS | macOS | ✅ CI 23/23 tests（macos-latest）；无真机 DSH e2e |
+
+**版本守卫规则**：`session_meta.cli_version` 的 major.minor 不在 `0.171` 线 → 预览警告、import 默认拒绝；同线其它补丁/预发布只警告；`history_mode` 不是 `paginated` 只警告；缺 `session_meta` / `cli_version` 只警告。要尝试未测试版本：profile config `allowUntestedCodexVersion: true`、命令行 `--allow-untested`、工具参数 `allowUntestedCodexVersion: true` 或 HTTP route body 同名 boolean。**放行不等于支持**：解析器只是按现有结构容错。
 
 ## 依赖
 
@@ -98,9 +134,11 @@ MIT，见 [LICENSE](LICENSE)。与 OpenAI / Codex 无关联；Codex 是 OpenAI �
 
 ```powershell
 npm test          # or: node --test
+npm run test:coverage   # node --test + built-in coverage + thresholds (lines 70 / branches 50 / funcs 80)
 ```
 
 - 零依赖：Node 内置 `node:test` + `node:assert`；需要 Node ≥ 22.15（`node:sqlite`、zlib zstd）和 `git`。
+- 覆盖率门槛：`npm run test:coverage` 用 Node 内置覆盖率；要求 lines ≥ 70% / branches ≥ 50% / functions ≥ 80%（当前约 75% / 58% / 88%）；CI 跑这个命令。
 - 测试用**合成 fixture**（`tests/helpers/fixture.mjs`：29 行合成 rollout、临时 git 仓库 + detached worktree、临时 `state_5.sqlite`）；不读写真实 `~/.codex`。
-- 20 个测试覆盖：rollout 解析（用户消息分类 / reasoning 可见性 / compaction / 未配对调用）、`composeMemo` 权威事实、`buildSeed` 事件结构（seq / time / surfaceOp / tool-call↔result 配对 / 截断 / 合成结果 / 只读 reasoning）、`estimateSeed`、索引 ordinal→byte offset 对齐、标题字节截断、`codexCompat` 版本守卫、worktree + state_5.sqlite 解析（detached、分支 ahead、歧义拒绝）、`importTarget` 与假 DSH services 的调用、manifest/index/lock 写盘、幂等 / forceNew、失败清理、signal abort、zstd 压缩 rollout（分析/索引偏移/导入/读取/搜索）、`legacy` history_mode fixture、`0.172.0` 其他 minor（blocking + allowUntested）、无 worktree 的 thread-only preview。
+- 23 个测试覆盖：rollout 解析（用户消息分类 / reasoning 可见性 / compaction / 未配对调用）、`composeMemo` 权威事实、`buildSeed` 事件结构（seq / time / surfaceOp / tool-call↔result 配对 / 截断 / 合成结果 / 只读 reasoning）、`estimateSeed`、索引 ordinal→byte offset 对齐、标题字节截断、`codexCompat` 版本守卫、worktree + state_5.sqlite 解析（detached、分支 ahead、歧义拒绝）、`importTarget` 与假 DSH services 的调用、manifest/index/lock 写盘、幂等 / forceNew、失败清理、signal abort、zstd 压缩 rollout（分析/索引偏移/导入/读取/搜索）、`legacy` history_mode fixture、`0.172.0` 其他 minor（blocking + allowUntested）、无 worktree 的 thread-only preview、Windows/POSIX 路径键与路径字面量/附件扫描（platform tests）。
 - CI：`.github/workflows/ci.yml`（windows-latest / ubuntu-latest / macos-latest，Node 24；语法检查 + `npm test`）。CI 不跑真实 DSH 的 e2e。真实 `archived_sessions/*.jsonl.zst` 预览已实测（旧版 0.169 被版本守卫拒绝，符合预期）；legacy 仅有同形状合成 fixture。

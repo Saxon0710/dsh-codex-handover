@@ -13,6 +13,23 @@ Take a **read-only snapshot** of a local Codex worktree thread and continue it a
 - Codex data (`~/.codex`) is only read; no changes to Codex data; git is untouched; Codex permissions/models/tools are not inherited.
 - UI strings: Chinese / English through DSH `ctx.locale` (namespace `codex-handover`).
 
+## Install / enable
+
+Requirements: DSH `0.3.0-rc.4` desktop (the only tested version), Node ≥ 22.15 for the DSH runtime, `git` on PATH, and Windows, macOS or Linux.
+
+`dsh-codex-handover` is not published on npm yet (the registry returned 404 on 2026-12-22). Install from GitHub source:
+
+1. Clone the repository:
+
+   ```powershell
+   git clone https://github.com/Saxon0710/dsh-codex-handover.git
+   ```
+
+2. In DSH, install the local bundle: ask the agent to call `plugin_manager` with `install_bundle` and `target` = the absolute path of the cloned directory; or use the local-directory install entry in the DSH plugin-manager UI. Success reports bundle `dsh-codex-handover`, `application: applied`.
+3. Make sure bundle `dsh-codex-handover` is enabled (plugin row `codex-handover` enabled). If the sidebar button does not appear after install/reload, refresh the page or restart DSH.
+4. Verify: the **“Take over Codex”** button at the sidebar foot; or `/codex-takeover help` in any session; or ask the agent to call `codex_handover_preview`.
+5. Disable/remove: disable or remove bundle `dsh-codex-handover` in the plugin manager. A disable does not delete imported sessions or the `$DSH_HOME/storages/codex-handover/` archives.
+
 ## Usage
 
 From any DSH session:
@@ -49,7 +66,7 @@ These tools are registered globally but hidden from any agent WITHOUT a handover
 
 `codex_handover_continue({sessionId, prompt})` resumes the session under the profile default model (`agentDefaultModel.currentSelection()`), injects a handover reminder + the session's authoritative facts via `agent.inject()` (does NOT change the user's original text), then sends the original prompt with `agent.followup()`. Falls back to prefixing only if `agent.inject` is unavailable.
 
-`codex_handover_manage({action:'list'})` lists manifest-backed imports (with diagnostics); `{action:'archive', sessionId}` archives a session through the workspace registry (reversible). It currently does **not** verify that the session id belongs to this plugin.
+`codex_handover_manage({action:'list'})` lists manifest-backed imports (with diagnostics); `{action:'archive', sessionId}` archives a session through the workspace registry (reversible). It only accepts manifest-backed handover sessions (including failed partial ones); other session ids are rejected.
 
 ## Defaults / limitations (honest boundaries of the current version)
 
@@ -68,7 +85,7 @@ These tools are registered globally but hidden from any agent WITHOUT a handover
 - Models / preset: imported sessions carry no `agentOptions` (same as the official DeepSeek chat import); they rely on the DSH default or user selection. Direct resume without a default model fails with `has no provider/model`.
 - Dialog: zh/en i18n; “Choose folder…” button; a real staged progress bar (analyze 1→58% by bytes read, seed 62%, create 64→79%, agent 80→87%, attach 89→92%, archive 93→100%); preview is still a spinner. Light theme, English UI and full keyboard/a11y flows have not been systematically verified.
 - `codex_archive_search` scans the whole rollout linearly (235 MB here); no FTS index.
-- Verified manually only on the author's machine (user screenshots + AskHuman confirmations). **No automated tests / CI.**
+- See "Development / tests" below for the automated suite (23 tests; run locally on Windows / Linux WSL and on all three GitHub Actions OS runners). The real DSH Host e2e was only run manually on Windows; CI does not run a real DSH.
 
 ## Configuration
 
@@ -80,6 +97,25 @@ These tools are registered globally but hidden from any agent WITHOUT a handover
 | `maxOutput` | 4000 | per-tool-output char cap inside the seed (full text stays in the archive) |
 | `signalCalls` | 400 | how many recent tool-call inputs preview scans for working-directory signals |
 | `allowUntestedCodexVersion` | false | allow importing a Codex rollout outside the tested 0.171 line (default: refuse) |
+
+## Compatibility / version matrix
+
+| Component | Version / case | Status |
+|---|---|---|
+| DSH | `0.3.0-rc.4` desktop | ✅ tested (real Windows preview → import → continue → archive tool) |
+| DSH | other versions | ⚠️ untested (`engines.dsh` is `^0.3.0-rc.4`) |
+| Codex rollout | `cli_version 0.171.0-alpha.13.2` / `history_mode: paginated` | ✅ tested (local thread; same in the fixture) |
+| Codex rollout | `cli_version 0.172.0` (fixture) | 🚫 import refused by default (preview warning; override with `allowUntestedCodexVersion` / `--allow-untested`) |
+| Codex rollout | `cli_version 0.169.0-alpha.11.1` (real archived `.jsonl.zst`) | ⚠️ preview only (parsed ok); import refused by the version guard |
+| Codex archive | `.jsonl.zst` (`archived_sessions/`) | ✅ supported and tested (zstd decompression) |
+| Codex history_mode | `paginated` | ✅ tested |
+| Codex history_mode | `legacy` | ⚠️ same-shape synthetic fixture only (warning); no real legacy sample |
+| Node | 24.5 (Windows local, WSL Ubuntu 24.04), CI Node 24.x | ✅ 23/23 tests; `engines.node >= 22.15` is the minimum for zstd/sqlite |
+| OS | Windows | ✅ real DSH e2e |
+| OS | Linux (WSL Ubuntu 24.04) | ✅ 23/23 tests locally; no real DSH e2e |
+| OS | macOS | ✅ CI 23/23 tests on macos-latest; no real DSH e2e |
+
+**Version guard rules**: if `session_meta.cli_version` is outside the `0.171` major.minor line → preview warns and import is refused by default; other patches/prereleases on the same line only warn; a `history_mode` other than `paginated` warns; missing `session_meta` / `cli_version` warns. To try untested versions: profile config `allowUntestedCodexVersion: true`, CLI `--allow-untested`, tool arg `allowUntestedCodexVersion: true`, or the HTTP route body field of the same name. **Allowing is not support**: the parser is just tolerant of the known shape.
 
 ## Dependencies
 
@@ -98,9 +134,11 @@ MIT, see [LICENSE](LICENSE). Not affiliated with OpenAI / Codex; Codex is an Ope
 
 ```powershell
 npm test          # or: node --test
+npm run test:coverage   # node --test + built-in coverage + thresholds (lines 70 / branches 50 / funcs 80)
 ```
 
 - Zero dependencies: Node's built-in `node:test` + `node:assert`; requires Node ≥ 22.15 (`node:sqlite`, zlib zstd) and `git`.
+- Coverage thresholds: `npm run test:coverage` uses Node's built-in coverage; requires lines ≥ 70% / branches ≥ 50% / functions ≥ 80% (currently about 75% / 58% / 88%); CI runs this command.
 - Tests use a **synthetic fixture** (`tests/helpers/fixture.mjs`: a 29-line synthetic rollout, a temp git repo + detached worktree, and a temp `state_5.sqlite`); they never touch the real `~/.codex`.
-- 20 tests cover: rollout analysis (user-message classification / reasoning visibility / compaction / unpaired calls), `composeMemo` authoritative facts, `buildSeed` event structure (seq / time / surfaceOp / tool-call↔result pairing / truncation / synthetic results / readable reasoning only), `estimateSeed`, index ordinal→byte-offset alignment, title byte cap, the `codexCompat` version guard, worktree + state_5.sqlite resolution (detached, branch ahead, ambiguity refusal), `importTarget` against fake DSH services, manifest/index/lock writes, idempotency / forceNew, failure cleanup and signal abort, zstd compressed rollouts (analysis / index offsets / import / read / search), a `legacy` history_mode fixture, another minor line (`0.172.0`: blocking + allowUntested) and a thread-only preview without a worktree.
+- 23 tests cover: rollout analysis (user-message classification / reasoning visibility / compaction / unpaired calls), `composeMemo` authoritative facts, `buildSeed` event structure (seq / time / surfaceOp / tool-call↔result pairing / truncation / synthetic results / readable reasoning only), `estimateSeed`, index ordinal→byte-offset alignment, title byte cap, the `codexCompat` version guard, worktree + state_5.sqlite resolution (detached, branch ahead, ambiguity refusal), `importTarget` against fake DSH services, manifest/index/lock writes, idempotency / forceNew, failure cleanup and signal abort, zstd compressed rollouts (analysis / index offsets / import / read / search), a `legacy` history_mode fixture, another minor line (`0.172.0`: blocking + allowUntested) a thread-only preview without a worktree, and Windows/POSIX path keys / path-literal / attachment scanning (platform tests).
 - CI: `.github/workflows/ci.yml` (windows-latest, ubuntu-latest, macos-latest, Node 24; syntax check + `npm test`). CI does not run a real-DSH e2e. A real `archived_sessions/*.jsonl.zst` preview was checked (an older 0.169 thread is refused by the version guard as expected); legacy only has a same-shape synthetic fixture.

@@ -95,7 +95,8 @@ records the advisory handover owner (`sessionId`, time, last ordinal).
 repository + detached worktree, and a temp `state_5.sqlite`; converter tests
 cover analysis, seed structure, estimates, index offsets, title truncation and
 the version guard; importer tests use fake DSH services to cover import,
-manifest/index/lock writes, idempotency/forceNew and failure cleanup.
+manifest/index/lock writes, idempotency/forceNew and failure cleanup. `npm run test:coverage`
+enforces Node built-in coverage thresholds (lines ≥70%, branches ≥50%, functions ≥80%).
 CI: `.github/workflows/ci.yml` (windows-latest / ubuntu-latest / macos-latest, Node 24; passed: run 50953116272).
 
 ## Known limits

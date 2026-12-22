@@ -32,5 +32,5 @@ jobs:
           node --check index.js
           node --check client.js
           node --check lib/codex.mjs
-      - name: Unit + integration tests (synthetic fixtures; no DSH required)
-        run: npm test
+      - name: Unit + integration tests with coverage thresholds (synthetic fixtures; no DSH required)
+        run: npm run test:coverage

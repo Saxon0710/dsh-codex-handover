@@ -19,9 +19,9 @@ This is a working local prototype. Linux was verified with Node 24 under WSL Ubu
   `Saxon0710/dsh-codex-handover`.
 - The npm registry returned 404 for `dsh-codex-handover` on 2026-12-22, but
   this does not reserve the name.
-- Pushed to GitHub (`Saxon0710/dsh-codex-handover`, branch `main`, latest commit
-  `fe5124c`). GitHub Actions run `50953116272` passed on windows-latest /
-  ubuntu-latest / macos-latest (Node 24).
+- Pushed to GitHub (`Saxon0710/dsh-codex-handover`, branch `main`). GitHub Actions
+  workflows have passed on windows-latest / ubuntu-latest / macos-latest (Node 24);
+  see the repository Actions for the latest runs.
 
 ## What is done (P0 hardening)
 
@@ -30,7 +30,7 @@ This is a working local prototype. Linux was verified with Node 24 under WSL Ubu
 - **Tests + CI** — 23 zero-dependency `node:test` tests with synthetic,
   de-identified fixtures (29-line rollout + temp git worktree + temp
   `state_5.sqlite`; plus zstd-compressed, legacy-history and 0.172.0-minor
-  variants); `npm test`; `.github/workflows/ci.yml` (windows-latest / ubuntu-latest / macos-latest, Node 24).
+  variants); `npm test`; `npm run test:coverage` (Node built-in coverage, thresholds lines ≥70% / branches ≥50% / functions ≥80%; currently ~75% / 58% / 88%); `.github/workflows/ci.yml` (windows-latest / ubuntu-latest / macos-latest, Node 24).
   The workflow passed on GitHub: run 50953116272 (windows-latest / ubuntu-latest / macos-latest × Node 24, all green).
 - **Robustness** — idempotent import by snapshot key (sha256 of rollout +
   size/mtime/lastOrdinal); `forceNew` / `--new`; manifest written before the
@@ -69,19 +69,16 @@ This is a working local prototype. Linux was verified with Node 24 under WSL Ubu
    The Client dialog (preview card / progress / success / open session) was
    not re-screenshotted after the rename; the visual / keyboard checks below
    are still open.
-2. **Compatibility data.** zstd archives and a 0.172 / legacy fixture exist now,
-   but `history_mode: legacy` has no real sample, other Codex minor lines are
-   refused by default (only the 0.172 fixture was exercised), and there is no
-   DSH version matrix.
+2. **Compatibility data.** See the compatibility / version matrix in README.
+   zstd archives and a 0.172 / legacy fixture exist; `history_mode: legacy` has no
+   real sample, other Codex minor lines are refused by default (only the 0.172
+   fixture was exercised), and only DSH 0.3.0-rc.4 has been tested.
 3. **macOS / Linux runtime coverage.** macOS passed the 23-test suite on GitHub Actions
    macos-latest (run 50953116272); Linux was verified under WSL locally. Neither has
    a real DSH Host / GUI e2e on macOS or Linux yet.
-   `tasklist` in maintainer scripts) is not supported.
 4. **Visual / interaction checks.** English UI, light theme, keyboard
    flow and screen-reader output were not exercised (a Computer Use approval
    timed out; visual verification was skipped). No axe scan.
-5. **No coverage thresholds**; CI matrix = windows / ubuntu / macos-latest × Node 24
-   (passed on GitHub: run 50953116272).
 
 ## Known fidelity limits (documented in README)
 
