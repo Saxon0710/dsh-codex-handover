@@ -19,8 +19,9 @@ This is a working local prototype. Linux was verified with Node 24 under WSL Ubu
   `Saxon0710/dsh-codex-handover`.
 - The npm registry returned 404 for `dsh-codex-handover` on 2026-12-22, but
   this does not reserve the name.
-- No remote push has been done from this workspace; the GitHub repository and
-  its Actions have not been verified from here.
+- Pushed to GitHub (`Saxon0710/dsh-codex-handover`, branch `main`, latest commit
+  `fe5124c`). GitHub Actions run `50953116272` passed on windows-latest /
+  ubuntu-latest / macos-latest (Node 24).
 
 ## What is done (P0 hardening)
 
