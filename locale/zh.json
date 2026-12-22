@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Codex 工作树接手",
+    "description": "预览并把本地 Codex worktree 线程导入为一个原生 DSH 会话（工作目录仍是该 worktree）。提供 /codex-takeover 命令与 codex_handover_preview / codex_handover_import 工具；导入后的会话可用只读的 codex_archive_search / codex_archive_read / codex_archive_info 查阅完整原始线程。只读取 Codex 数据、不修改它；不改 git 状态；不继承 Codex 权限。"
+  }
+}

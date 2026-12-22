@@ -1,0 +1,68 @@
+{
+  "name": "@local/dsh-codex-handover",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Preview and take over a local Codex worktree thread as a native DSH session, with a read-only archive for the full history.",
+  "license": "MIT",
+  "os": [
+    "win32"
+  ],
+  "author": "dsh-codex-handover contributors",
+  "homepage": "https://github.com/your-org/dsh-codex-handover#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/your-org/dsh-codex-handover.git"
+  },
+  "bugs": {
+    "url": "https://github.com/your-org/dsh-codex-handover/issues"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "codex",
+    "worktree",
+    "session-import",
+    "handover"
+  ],
+  "icon": "./icon.svg",
+  "scripts": {
+    "test": "node --test"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "README.en.md",
+    "LICENSE",
+    "OPEN-SOURCE-STATUS.md"
+  ],
+  "engines": {
+    "dsh": "^0.3.0-rc.4",
+    "node": ">=22.5"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-sidebar"
+      ]
+    }
+  }
+}

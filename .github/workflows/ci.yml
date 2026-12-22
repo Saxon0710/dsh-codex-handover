@@ -1,0 +1,37 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: node ${{ matrix.node }} / ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # The plugin currently uses Windows-only path handling; see README "limitations".
+        os: [windows-latest]
+        node: ['24.x']
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Configure git identity for temp fixture repos
+        run: |
+          git config --global user.email "ci@example.invalid"
+          git config --global user.name "ci"
+          git config --global commit.gpgsign false
+      - name: Syntax check
+        run: |
+          node --check index.js
+          node --check client.js
+          node --check lib/codex.mjs
+      - name: Unit + integration tests (synthetic fixtures; no DSH required)
+        run: npm test

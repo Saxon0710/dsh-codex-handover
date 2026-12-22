@@ -1,0 +1,8 @@
+- insert:
+    - id: codex-handover
+      name: '@local/dsh-codex-handover'
+      config:
+        budget: 450000
+        maxOutput: 4000
+        signalCalls: 400
+        allowUntestedCodexVersion: false

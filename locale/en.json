@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Codex worktree handover",
+    "description": "Preview and import a local Codex worktree thread as a native DSH session in the same directory. Adds the /codex-takeover command and the codex_handover_preview / codex_handover_import tools; an imported session gets read-only codex_archive_search / codex_archive_read / codex_archive_info tools for the full original thread. Codex data is only read, never modified; git state is not changed and Codex permissions are not inherited."
+  }
+}
