@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import zlib from 'node:zlib';
 import { execFileSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 
@@ -15,7 +16,7 @@ export const CLAIM_SECRET_PLACEHOLDER = 'FIXTURE-NOT-REAL-SECRET';
  * summary, custom_tool_call with >maxOutput output, function_call JSON + invalid JSON arguments,
  * an aborted turn, one compaction window, an orphan output, and a dangling call at the end.
  */
-export function makeRolloutLines(cwd) {
+export function makeRolloutLines(cwd, opts = {}) {
   const lines = [];
   let ordinal = 0;
   const base = Date.UTC(2026, 0, 1, 0, 0, 0);
@@ -24,8 +25,8 @@ export function makeRolloutLines(cwd) {
     return ordinal - 1;
   };
   push('session_meta', {
-    id: THREAD_ID, session_id: THREAD_ID, cwd, model_provider: 'openai', cli_version: '0.171.0-alpha.13.2',
-    originator: 'fixture', history_mode: 'paginated', source: 'vscode', thread_source: 'user',
+    id: THREAD_ID, session_id: THREAD_ID, cwd, model_provider: 'openai', cli_version: opts.cliVersion ?? '0.171.0-alpha.13.2',
+    originator: 'fixture', history_mode: opts.historyMode ?? 'paginated', source: 'vscode', thread_source: 'user',
   });
   push('event_msg', { type: 'task_started', turn_id: 'turn-1' });
   push('turn_context', { turn_id: 'turn-1', model: 'gpt-fixture', cwd, approval_policy: 'never', sandbox_policy: { type: 'danger-full-access' } });
@@ -67,12 +68,14 @@ export function makeRolloutLines(cwd) {
   return { lines, compactionOrdinal, lastOrdinal: ordinal - 1 };
 }
 
-export function writeRolloutFixture(dir, cwd) {
-  const { lines, compactionOrdinal, lastOrdinal } = makeRolloutLines(cwd);
+export function writeRolloutFixture(dir, cwd, opts = {}) {
+  const { lines, compactionOrdinal, lastOrdinal } = makeRolloutLines(cwd, opts);
   fs.mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, 'rollout-2026-01-01T00-00-00-thread-fixture-0001.jsonl');
-  fs.writeFileSync(file, lines.map((l) => JSON.stringify(l)).join('\n') + '\n', 'utf8');
-  return { file, compactionOrdinal, lastOrdinal, lineCount: lines.length };
+  const name = opts.name ?? 'rollout-2026-01-01T00-00-00-thread-fixture-0001.jsonl';
+  const file = path.join(dir, opts.zstd ? name + '.zst' : name);
+  const text = lines.map((l) => JSON.stringify(l)).join('\n') + '\n';
+  fs.writeFileSync(file, opts.zstd ? zlib.zstdCompressSync(Buffer.from(text, 'utf8')) : text, opts.zstd ? undefined : 'utf8');
+  return { file, compactionOrdinal, lastOrdinal, lineCount: lines.length, compression: opts.zstd ? 'zstd' : null };
 }
 
 export function runGit(dir, args) {

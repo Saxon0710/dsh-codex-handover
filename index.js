@@ -17,7 +17,7 @@ import {
   inspectWorktree, readCodexState, resolveThread, analyzeRollout,
   scanWorkingDirSignals, estimateSeed, composeMemo, authoritativeFacts, buildSeed, buildIndexRecords,
   truncateHandoverTitle, stripLong, normKey, fmt, messageText, outputText, reasoningSummaryText,
-  classifyUserText, codexCompat,
+  classifyUserText, codexCompat, rolloutTextStream, readRolloutBytes, isZstdRollout,
 } from './lib/codex.mjs';
 
 export const name = 'codex-handover';
@@ -108,10 +108,10 @@ async function analyzeTarget({ worktree, thread, withOffsets = false, signalCall
 function previewSummary(t, cfg) {
   const a = t.a;
   const est = estimateSeed(a, { budget: cfg.budget, maxOutput: cfg.maxOutput }, t.memo.length);
-  return {
+  const out = {
     ok: true, threadId: t.threadId, title: t.threadTitle, targetWorkingDirectory: t.targetCwd,
     rolloutFile: a.file,
-    snapshot: { firstOrdinal: a.firstOrdinal, lastOrdinal: a.lastOrdinal, lines: a.lineCount, bytes: a.size, sha256: a.sha256, firstTs: a.firstTs, lastTs: a.lastTs, stableDuringRead: a.stableDuringRead, lastEvent: a.lastEvent },
+    snapshot: { firstOrdinal: a.firstOrdinal, lastOrdinal: a.lastOrdinal, lines: a.lineCount, bytes: a.size, sha256: a.sha256, compression: a.compression ?? null, uncompressedSize: a.uncompressedSize ?? null, firstTs: a.firstTs, lastTs: a.lastTs, stableDuringRead: a.stableDuringRead, lastEvent: a.lastEvent },
     git: t.wt?.git ? { head: t.wt.git.head, headDate: t.wt.git.headDate, detached: t.wt.git.detached, branch: t.wt.git.branch, dirty: t.wt.git.dirty, branchesContainingHead: t.wt.git.branchesContainingHead } : null,
     warnings: t.warnings, signals: t.signals, seedEstimate: est,
     snapshotStats: { taskStarted: a.taskStarted, taskComplete: a.taskComplete, turnAborted: a.turnAborted, compactedCount: a.compactedCount, lastCompaction: a.lastCompaction ? { ordinal: a.lastCompaction.ordinal, timestamp: a.lastCompaction.timestamp, windowNumber: a.lastCompaction.windowNumber, userMessages: a.lastCompaction.userMessages } : null, pendingToolCalls: [...a.pendingCalls.values()], reasoning: a.reasoning, callCount: a.callCount, outputCount: a.outputCount },
@@ -119,6 +119,10 @@ function previewSummary(t, cfg) {
     handoverMemoLength: t.memo.length,
     codexCompat: t.compat ?? null,
   };
+  // With only a threadId there is no worktree → omit `git` entirely (the tool output schema types it as an
+  // object; the Client preview card also checks `preview.git` before rendering the git row).
+  if (!t.wt?.git) delete out.git;
+  return out;
 }
 
 // ---------------------------------------------------------------- session creation
@@ -224,6 +228,7 @@ async function importTarget(ctx, { worktree, thread, cwd, budget, maxOutput, sig
     } : null,
     source: {
       rolloutFile: a.file, size: a.size, mtimeMs: a.mtimeMs, sha256: a.sha256,
+      compression: a.compression ?? null, uncompressedSize: a.uncompressedSize ?? null,
       firstOrdinal: a.firstOrdinal, lastOrdinal: a.lastOrdinal, lastTs: a.lastTs, lineCount: a.lineCount,
       firstTs: a.firstTs, stableDuringRead: a.stableDuringRead,
     },
@@ -318,6 +323,11 @@ function readRawOrdinal(manifest, ordinal) {
   if (!recs) throw new Error('archive index missing for session ' + manifest.sessionId);
   const rec = recs[ordinal];
   if (!rec || rec.o !== ordinal) throw new Error('ordinal not found in archive index: ' + ordinal);
+  if (isZstdRollout(manifest.source.rolloutFile)) {
+    // offsets in index.jsonl are byte offsets of the DECOMPRESSED text for .jsonl.zst archives
+    const all = readRolloutBytes(manifest.source.rolloutFile);
+    return JSON.parse(all.subarray(rec.off, rec.off + rec.len).toString('utf8').replace(/\r?\n$/, ''));
+  }
   const fd = fs.openSync(manifest.source.rolloutFile, 'r');
   try {
     const buf = Buffer.alloc(rec.len);
@@ -359,7 +369,7 @@ async function archiveSearch(manifest, query, limit) {
   if (!q) throw new Error('query must not be empty');
   const n = Math.min(Math.max(Number(limit) || 10, 1), 30);
   const ql = q.toLowerCase();
-  const rl = readline.createInterface({ input: fs.createReadStream(manifest.source.rolloutFile, { encoding: 'utf8', highWaterMark: 1 << 20 }), crlfDelay: Infinity });
+  const rl = readline.createInterface({ input: rolloutTextStream(manifest.source.rolloutFile), crlfDelay: Infinity });
   const hits = [];
   let scanned = 0;
   for await (const line of rl) {
@@ -731,4 +741,4 @@ export function apply(ctx, config = {}) {
 }
 
 // Exported for the test-suite (node --test); the DSH loader only needs apply/inject/name.
-export { importTarget, analyzeTarget, previewSummary };
+export { importTarget, analyzeTarget, previewSummary, readRawOrdinal, archiveSearch };

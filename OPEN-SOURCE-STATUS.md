@@ -26,10 +26,11 @@ This is a working local prototype, verified on Windows with DSH `0.3.0-rc.4`
 
 - **License / metadata / docs** — MIT `LICENSE`; `README.md` + `README.en.md`;
   example paths and thread ids in the package are generic placeholders.
-- **Tests + CI** — 15 zero-dependency `node:test` tests with a synthetic,
-  de-identified fixture (29-line rollout + temp git worktree +
-  temp `state_5.sqlite`); `npm test`; `.github/workflows/ci.yml`
-  (windows-latest, Node 24). The workflow has **not** run on GitHub yet.
+- **Tests + CI** — 20 zero-dependency `node:test` tests with synthetic,
+  de-identified fixtures (29-line rollout + temp git worktree + temp
+  `state_5.sqlite`; plus zstd-compressed, legacy-history and 0.172.0-minor
+  variants); `npm test`; `.github/workflows/ci.yml` (windows-latest, Node 24).
+  The workflow has **not** run on GitHub yet.
 - **Robustness** — idempotent import by snapshot key (sha256 of rollout +
   size/mtime/lastOrdinal); `forceNew` / `--new`; manifest written before the
   session (`importState: preparing` → `complete` / `failed`); a created session
@@ -46,6 +47,13 @@ This is a working local prototype, verified on Windows with DSH `0.3.0-rc.4`
   via `agent.inject()` and sends the original prompt unchanged.
 - **a11y (code only)** — focus trap + focus restore, `aria-describedby`,
   heading semantics, `aria-busy`, progressbar `aria-valuetext`.
+- **zstd archives + compat fixtures** — `archived_sessions/*.jsonl.zst` are read
+  through Node zlib zstd (needs Node ≥ 22.15; engines updated): index offsets are
+  byte offsets in the decompressed text, `codex_archive_read` / `archive_search`
+  work on them, manifest records `compression: "zstd"` / `uncompressedSize`.
+  A real 0.169 archived thread previewed and was blocked by the version guard as
+  expected; a 0.172.0 fixture is blocked unless `allowUntested` is set; a
+  `history_mode: legacy` same-shape fixture only warns.
 - **Rename e2e (Host side)** — after renaming to `dsh-codex-handover`: preview ok,
   import created a new session (manifest `complete`), repeat import returned it
   (`deduplicated: true`), `continue` ran a turn and the model called
@@ -61,9 +69,10 @@ This is a working local prototype, verified on Windows with DSH `0.3.0-rc.4`
    The Client dialog (preview card / progress / success / open session) was
    not re-screenshotted after the rename; the visual / keyboard checks below
    are still open.
-2. **Untested branches / no version matrix.** Archived Codex threads
-   (`archived_sessions/*.zst`), `history_mode: legacy`, other Codex minor
-   lines, and other DSH versions have no fixtures or matrix.
+2. **Compatibility data.** zstd archives and a 0.172 / legacy fixture exist now,
+   but `history_mode: legacy` has no real sample, other Codex minor lines are
+   refused by default (only the 0.172 fixture was exercised), and there is no
+   DSH version matrix.
 3. **Windows only.** POSIX (path.win32 assumptions, drive letters, `\\?\`,
    `tasklist` in maintainer scripts) is not supported.
 4. **Visual / interaction checks.** English UI, light theme, keyboard

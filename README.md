@@ -59,10 +59,12 @@
 - `isError` 一律 false（未从输出内容判断错误）；assistant 的 commentary / phase 丢失；步的切分是启发式。
 - 历史工具名（exec / wait / ask …）对 DSH 不可用：模型可能去调它们（实测触发过 unknown tool）。
 - 不写回 Codex、不做双向同步；不自动 git checkout/switch/merge；worktree 是 detached HEAD 时会警告并按用户给的 worktree 原样继续。
-- 并发 / 所有权（advisory，不是硬锁）：`codexActivity`——存在 `~/.codex/thread-writer-locks/<threadId>.lock`，或 rollout 最近 5 分钟内有写入 → warning；DSH 侧 `storages/codex-handover/locks/<threadId>.json` 记录接手会话，同线程再次导入/接手会 warning（不阻止）。真正换手仍需用户确认 Codex 已停止。\n- **自动漂移**：已导入会话被 resume 时，若 source rollout 的 size/mtime 变了 → 在 `agent/created` 里用 `agent.inject` 注入一条【DSH 漂移提醒】进入下一步；`codex_archive_info` / `codex_handover_manage list` 也显示 drift（changed），不阻止继续用旧快照。
+- 并发 / 所有权（advisory，不是硬锁）：`codexActivity`——存在 `~/.codex/thread-writer-locks/<threadId>.lock`，或 rollout 最近 5 分钟内有写入 → warning；DSH 侧 `storages/codex-handover/locks/<threadId>.json` 记录接手会话，同线程再次导入/接手会 warning（不阻止）。真正换手仍需用户确认 Codex 已停止。
+- **自动漂移**：已导入会话被 resume 时，若 source rollout 的 size/mtime 变了 → 在 `agent/created` 里用 `agent.inject` 注入一条【DSH 漂移提醒】进入下一步；`codex_archive_info` / `codex_handover_manage list` 也显示 drift（changed），不阻止继续用旧快照。
 - 幂等：相同快照（rollout 路径+size+mtime+lastOrdinal+sha256）重复导入会返回已有会话（deduplicated=true），`forceNew` / `--new` 才强制新建；源变化后是新快照 → 新会话并提示 supersedes。import 不是原子事务：现在会先写 manifest（importState=preparing），失败时标 `failed`，若已创建会话会尝试 `archiveSession`（尽力而为；DSH 没有删除 API，仍可能留下需手工归档的会话）。
 - 取消：导入中对话框出现“取消导入”按钮（AbortController）→ 请求 abort → 服务端 analyzeRollout/各阶段检查 signal 抛 AbortError（若已建会话仍按失败路径尝试归档）。预览仍不可取消。
-- 平台：**仅 Windows（win32）**——package.json `os:["win32"]`；非 win32 时 `apply()` 直接抛错拒绝加载（路径规范化、盘符、`\\?\`、清理脚本 `tasklist` 都是 Windows 假设）。Codex 归档线程（`archived_sessions/*.zst`）尚未支持。DSH 只测过 `0.3.0-rc.4`（desktop profile）。\n- **Codex 版本守卫**：`session_meta.cli_version` 不在已测试的 `0.171` 系列（实际测试 `0.171.0-alpha.13.2`）→ 预览给警告、import **默认拒绝**并提示；可用 `allowUntestedCodexVersion`（profile config）/ `--allow-untested` / 工具参数 `allowUntestedCodexVersion` 放行。同系列其它补丁/预发布版本只警告；`history_mode` 不是 `paginated` 只警告；缺 `session_meta` / `cli_version` 也只警告。
+- 平台：**仅 Windows（win32）**——package.json `os:["win32"]`；非 win32 时 `apply()` 直接抛错拒绝加载（路径规范化、盘符、`\\?\`、清理脚本 `tasklist` 都是 Windows 假设）。Codex 归档线程（`archived_sessions/*.jsonl.zst`）已支持：Node ≥22.15 的 zlib zstd 解压；索引偏移是解压后文本的字节偏移；manifest 记录 compression:"zstd" 与 uncompressedSize；搜索/读取归档工具在其上可用。DSH 只测过 `0.3.0-rc.4`（desktop profile）。
+- **Codex 版本守卫**：`session_meta.cli_version` 不在已测试的 `0.171` 系列（实际测试 `0.171.0-alpha.13.2`）→ 预览给警告、import **默认拒绝**并提示；可用 `allowUntestedCodexVersion`（profile config）/ `--allow-untested` / 工具参数 `allowUntestedCodexVersion` 放行。同系列其它补丁/预发布版本只警告；`history_mode` 不是 `paginated` 只警告（legacy 仅有同形状合成 fixture，无真实样本）；缺 `session_meta` / `cli_version` 也只警告。
 - 模型 / preset：导入会话不带 `agentOptions`（与官方 DeepSeek chat import 相同），靠 DSH 默认或用户选择；没有默认模型的 profile 直接 resume 会报 `has no provider/model`。
 - 对话框：中 / 英 i18n；有“选择目录…”按钮；导入有真实分阶段进度（analyze 按字节 1→58%，seed 62%，create 64→79%，agent 80→87%，attach 89→92%，archive 93→100%）；预览仍为转圈。浅色主题、英文界面、键盘 / a11y 全流程未系统验证。
 - `codex_archive_search` 每次线性扫整份 rollout（本机 235 MB）；没有 FTS 索引。
@@ -76,7 +78,8 @@
 |---|---:|---|
 | `budget` | 450000 | latest-window seed 字符预算；超了 import 拒绝 |
 | `maxOutput` | 4000 | 单条工具输出进 seed 的字符上限（完整原文仍可 archive 读到） |
-| `signalCalls` | 400 | preview 扫多少个最近工具入参来推断“实际工作目录”信号 |\n| `allowUntestedCodexVersion` | false | 为 true 时允许导入不在已测试 0.171 系列的 Codex rollout（默认拒绝） |
+| `signalCalls` | 400 | preview 扫多少个最近工具入参来推断“实际工作目录”信号 |
+| `allowUntestedCodexVersion` | false | 为 true 时允许导入不在已测试 0.171 系列的 Codex rollout（默认拒绝） |
 
 ## 依赖
 
@@ -97,7 +100,7 @@ MIT，见 [LICENSE](LICENSE)。与 OpenAI / Codex 无关联；Codex 是 OpenAI �
 npm test          # or: node --test
 ```
 
-- 零依赖：Node 内置 `node:test` + `node:assert`；需要 Node ≥ 22.5（`node:sqlite`）和 `git`。
+- 零依赖：Node 内置 `node:test` + `node:assert`；需要 Node ≥ 22.15（`node:sqlite`、zlib zstd）和 `git`。
 - 测试用**合成 fixture**（`tests/helpers/fixture.mjs`：29 行合成 rollout、临时 git 仓库 + detached worktree、临时 `state_5.sqlite`）；不读写真实 `~/.codex`。
-- 15 个测试覆盖：rollout 解析（用户消息分类 / reasoning 可见性 / compaction / 未配对调用）、`composeMemo` 权威事实、`buildSeed` 事件结构（seq / time / surfaceOp / tool-call↔result 配对 / 截断 / 合成结果 / 只读 reasoning）、`estimateSeed`、索引 ordinal→byte offset 对齐、标题字节截断、`codexCompat` 版本守卫、worktree + state_5.sqlite 解析（detached、分支 ahead、歧义拒绝）、`importTarget` 与假 DSH services 的调用、manifest/index/lock 写盘、幂等 / forceNew、失败清理、signal abort。
-- CI：`.github/workflows/ci.yml`（windows-latest，Node 24；语法检查 + `npm test`）。**没有** 真实 DSH 的 e2e，也没有 `.zst` 归档线程 / legacy history 的 fixture。
+- 20 个测试覆盖：rollout 解析（用户消息分类 / reasoning 可见性 / compaction / 未配对调用）、`composeMemo` 权威事实、`buildSeed` 事件结构（seq / time / surfaceOp / tool-call↔result 配对 / 截断 / 合成结果 / 只读 reasoning）、`estimateSeed`、索引 ordinal→byte offset 对齐、标题字节截断、`codexCompat` 版本守卫、worktree + state_5.sqlite 解析（detached、分支 ahead、歧义拒绝）、`importTarget` 与假 DSH services 的调用、manifest/index/lock 写盘、幂等 / forceNew、失败清理、signal abort、zstd 压缩 rollout（分析/索引偏移/导入/读取/搜索）、`legacy` history_mode fixture、`0.172.0` 其他 minor（blocking + allowUntested）、无 worktree 的 thread-only preview。
+- CI：`.github/workflows/ci.yml`（windows-latest，Node 24；语法检查 + `npm test`）。CI 不跑真实 DSH 的 e2e。真实 `archived_sessions/*.jsonl.zst` 预览已实测（旧版 0.169 被版本守卫拒绝，符合预期）；legacy 仅有同形状合成 fixture。
