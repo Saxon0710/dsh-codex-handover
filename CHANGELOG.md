@@ -20,7 +20,7 @@ session.
   variants); GitHub Actions CI matrix windows / ubuntu / macos-latest, Node 24.
 - Cross-platform: Windows / macOS / Linux path handling (POSIX case-sensitive keys,
   realpath canonicalization, POSIX path-literal / attachment scanning); Linux verified
-  under WSL Ubuntu 24.04 + Node 24. macOS awaits CI/real-machine verification.
+  under WSL Ubuntu 24.04 + Node 24. macOS passed the 23-test suite in GitHub Actions run 50953116272.
 
-Not yet released — see `OPEN-SOURCE-STATUS.md` for the remaining gaps (macOS verification,
-real legacy samples, GUI/visual checks, no GitHub Actions run yet).
+Not yet released — see `OPEN-SOURCE-STATUS.md` for the remaining gaps (real legacy samples,
+real-DSH GUI/visual checks on macOS/Linux, coverage thresholds).

@@ -63,7 +63,7 @@ records the advisory handover owner (`sessionId`, time, last ordinal).
 - **Platform**: Windows / macOS / Linux (`os: ["win32","darwin","linux"]`). `normKey` is case-sensitive
   POSIX path normalization with realpath canonicalization on POSIX and lower-cased win32
   normalization on Windows; path-literal and attachment scanning have POSIX branches.
-  Linux was verified under WSL Ubuntu 24.04 + Node 24; macOS awaits CI.
+  Linux was verified under WSL Ubuntu 24.04 + Node 24; macOS passed the same 23 tests in GitHub Actions run 50953116272.
 - **Version guard** (`codexCompat`): tested CLI `0.171.0-alpha.13.2` / line
   `0.171` / `history_mode: paginated`. A different major.minor line blocks
   import unless `allowUntestedCodexVersion` (config, tool arg, `--allow-untested`,
@@ -96,7 +96,7 @@ repository + detached worktree, and a temp `state_5.sqlite`; converter tests
 cover analysis, seed structure, estimates, index offsets, title truncation and
 the version guard; importer tests use fake DSH services to cover import,
 manifest/index/lock writes, idempotency/forceNew and failure cleanup.
-CI: `.github/workflows/ci.yml` (windows-latest / ubuntu-latest / macos-latest, Node 24).
+CI: `.github/workflows/ci.yml` (windows-latest / ubuntu-latest / macos-latest, Node 24; passed: run 50953116272).
 
 ## Known limits
 

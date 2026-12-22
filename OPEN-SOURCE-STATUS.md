@@ -7,7 +7,7 @@ Status date: 2026-12-22 · version 0.1.0.
 - repository: <https://github.com/Saxon0710/dsh-codex-handover>
 - license: MIT
 
-This is a working local prototype. Linux was verified with Node 24 under WSL Ubuntu 24.04 (23/23 tests); Windows 23/23; macOS uses the same POSIX code path but has not been run here. Verified with DSH `0.3.0-rc.4`
+This is a working local prototype. Linux was verified with Node 24 under WSL Ubuntu 24.04 (23/23 tests); Windows 23/23; macOS passed the 23-test suite on GitHub Actions macos-latest (run 50953116272). Verified with DSH `0.3.0-rc.4`
 (desktop profile) and Codex rollout `0.171.0-alpha.13.2`
 (`history_mode: paginated`). It is **not yet a public release**.
 
@@ -30,14 +30,14 @@ This is a working local prototype. Linux was verified with Node 24 under WSL Ubu
   de-identified fixtures (29-line rollout + temp git worktree + temp
   `state_5.sqlite`; plus zstd-compressed, legacy-history and 0.172.0-minor
   variants); `npm test`; `.github/workflows/ci.yml` (windows-latest / ubuntu-latest / macos-latest, Node 24).
-  The workflow has **not** run on GitHub yet.
+  The workflow passed on GitHub: run 50953116272 (windows-latest / ubuntu-latest / macos-latest × Node 24, all green).
 - **Robustness** — idempotent import by snapshot key (sha256 of rollout +
   size/mtime/lastOrdinal); `forceNew` / `--new`; manifest written before the
   session (`importState: preparing` → `complete` / `failed`); a created session
   is archived best-effort on failure; import cancellation (`AbortController` +
   signal checks); source drift in `codex_archive_info` / `manage list`;
   advisory per-thread handover lock + activity warnings.
-- **Platform / format guard** — Windows / macOS / Linux are supported (`os: ["win32","darwin","linux"]`; POSIX `normKey` is case-sensitive + realpath-canonicalized; POSIX path-literal / attachment scanning). Linux was verified under WSL Ubuntu 24.04 + Node 24; macOS awaits CI. `codexCompat()` blocks a different major.minor
+- **Platform / format guard** — Windows / macOS / Linux are supported (`os: ["win32","darwin","linux"]`; POSIX `normKey` is case-sensitive + realpath-canonicalized; POSIX path-literal / attachment scanning). Linux was verified under WSL Ubuntu 24.04 + Node 24; macOS passed the tests on GitHub Actions macos-latest (run 50953116272). `codexCompat()` blocks a different major.minor
   Codex line than the tested `0.171` (override: `allowUntestedCodexVersion`),
   same-line patches / non-`paginated` history modes only warn.
 - **Permissions / context** — archive tools are hidden from agents without a
@@ -72,15 +72,15 @@ This is a working local prototype. Linux was verified with Node 24 under WSL Ubu
    but `history_mode: legacy` has no real sample, other Codex minor lines are
    refused by default (only the 0.172 fixture was exercised), and there is no
    DSH version matrix.
-3. **macOS verification.** Linux was verified locally under WSL Ubuntu 24.04 + Node 24
-   (23/23 tests); macOS shares the POSIX code path but was not run here; the CI
-   matrix includes macos-latest, but GitHub Actions has not run yet.
+3. **macOS / Linux runtime coverage.** macOS passed the 23-test suite on GitHub Actions
+   macos-latest (run 50953116272); Linux was verified under WSL locally. Neither has
+   a real DSH Host / GUI e2e on macOS or Linux yet.
    `tasklist` in maintainer scripts) is not supported.
 4. **Visual / interaction checks.** English UI, light theme, keyboard
    flow and screen-reader output were not exercised (a Computer Use approval
    timed out; visual verification was skipped). No axe scan.
 5. **No coverage thresholds**; CI matrix = windows / ubuntu / macos-latest × Node 24
-   (not yet run on GitHub).
+   (passed on GitHub: run 50953116272).
 
 ## Known fidelity limits (documented in README)
 

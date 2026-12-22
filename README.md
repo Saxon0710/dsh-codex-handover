@@ -2,7 +2,7 @@
 
 [English](README.en.md) | 中文
 
-> **状态：早期版本（0.1.0）——Windows / macOS / Linux 支持（Linux 已在 WSL Ubuntu 24.04 + Node 24 实测 23/23；macOS 用同一套 POSIX 路径，待 CI/真机验证）；DSH 0.3.0-rc.4 + Codex 0.171 alpha 实测原型，尚未达到开源发布标准。** 详见 `OPEN-SOURCE-STATUS.md` 与 `docs/ARCHITECTURE.md`。
+> **状态：早期版本（0.1.0）——Windows / macOS / Linux 支持（Linux 已在 WSL Ubuntu 24.04 + Node 24 实测 23/23；macOS 已在 GitHub Actions macos-latest 通过 23/23（CI run 50953116272））；DSH 0.3.0-rc.4 + Codex 0.171 alpha 实测原型，尚未达到开源发布标准。** 详见 `OPEN-SOURCE-STATUS.md` 与 `docs/ARCHITECTURE.md`。
 
 把本地 Codex 的 worktree 线程**只读快照**接手为一个原生 DSH Session（工作目录还是同一个 worktree），并给新会话一个只读档案，用来按需查完整原始历史。
 
@@ -63,7 +63,7 @@
 - **自动漂移**：已导入会话被 resume 时，若 source rollout 的 size/mtime 变了 → 在 `agent/created` 里用 `agent.inject` 注入一条【DSH 漂移提醒】进入下一步；`codex_archive_info` / `codex_handover_manage list` 也显示 drift（changed），不阻止继续用旧快照。
 - 幂等：相同快照（rollout 路径+size+mtime+lastOrdinal+sha256）重复导入会返回已有会话（deduplicated=true），`forceNew` / `--new` 才强制新建；源变化后是新快照 → 新会话并提示 supersedes。import 不是原子事务：现在会先写 manifest（importState=preparing），失败时标 `failed`，若已创建会话会尝试 `archiveSession`（尽力而为；DSH 没有删除 API，仍可能留下需手工归档的会话）。
 - 取消：导入中对话框出现“取消导入”按钮（AbortController）→ 请求 abort → 服务端 analyzeRollout/各阶段检查 signal 抛 AbortError（若已建会话仍按失败路径尝试归档）。预览仍不可取消。
-- 平台：支持 **Windows / macOS / Linux**（package.json `os: ["win32","darwin","linux"]`；`apply()` 仅拦截未知平台）。POSIX 下 `normKey` 用 `path.posix` 且**不转小写**（大小写敏感）、比较前用 realpath 规范化；路径字面量扫描 / 附件路径按平台分支（Windows 盘符正则或 POSIX 绝对路径）。`archived_sessions/*.jsonl.zst` 已支持：Node ≥22.15 的 zlib zstd 解压；索引偏移是解压后文本的字节偏移；manifest 记录 compression:"zstd" 与 uncompressedSize。**Linux 已在 WSL Ubuntu 24.04 + Node 24 实测 23/23；macOS 待 CI/真机验证**。WSL：Node/Codex 都在 WSL 内时等同 Linux；Codex 在 Windows 而 DSH 在 WSL 的跨系统路径映射（C:\ → /mnt/c）未支持。DSH 只测过 `0.3.0-rc.4`（desktop profile）。
+- 平台：支持 **Windows / macOS / Linux**（package.json `os: ["win32","darwin","linux"]`；`apply()` 仅拦截未知平台）。POSIX 下 `normKey` 用 `path.posix` 且**不转小写**（大小写敏感）、比较前用 realpath 规范化；路径字面量扫描 / 附件路径按平台分支（Windows 盘符正则或 POSIX 绝对路径）。`archived_sessions/*.jsonl.zst` 已支持：Node ≥22.15 的 zlib zstd 解压；索引偏移是解压后文本的字节偏移；manifest 记录 compression:"zstd" 与 uncompressedSize。**Windows / Linux（WSL Ubuntu 24.04 + Node 24）本地实测 23/23；macOS 在 GitHub Actions macos-latest 也 23/23（CI run 50953116272）**。WSL：Node/Codex 都在 WSL 内时等同 Linux；Codex 在 Windows 而 DSH 在 WSL 的跨系统路径映射（C:\ → /mnt/c）未支持。DSH 只测过 `0.3.0-rc.4`（desktop profile）。
 - **Codex 版本守卫**：`session_meta.cli_version` 不在已测试的 `0.171` 系列（实际测试 `0.171.0-alpha.13.2`）→ 预览给警告、import **默认拒绝**并提示；可用 `allowUntestedCodexVersion`（profile config）/ `--allow-untested` / 工具参数 `allowUntestedCodexVersion` 放行。同系列其它补丁/预发布版本只警告；`history_mode` 不是 `paginated` 只警告（legacy 仅有同形状合成 fixture，无真实样本）；缺 `session_meta` / `cli_version` 也只警告。
 - 模型 / preset：导入会话不带 `agentOptions`（与官方 DeepSeek chat import 相同），靠 DSH 默认或用户选择；没有默认模型的 profile 直接 resume 会报 `has no provider/model`。
 - 对话框：中 / 英 i18n；有“选择目录…”按钮；导入有真实分阶段进度（analyze 按字节 1→58%，seed 62%，create 64→79%，agent 80→87%，attach 89→92%，archive 93→100%）；预览仍为转圈。浅色主题、英文界面、键盘 / a11y 全流程未系统验证。
