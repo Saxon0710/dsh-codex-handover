@@ -1,5 +1,5 @@
 /**
- * @local/dsh-codex-handover — Client half.
+ * dsh-codex-handover — Client half.
  *
  * Sidebar footer action ("Take over Codex" / "接手 Codex") opens a dialog that
  * calls the Host routes /api/codex-handover/preview and /api/codex-handover/import,
@@ -11,7 +11,7 @@
  * No Harness Client package is imported; React comes from the module table.
  */
 window.__ModuleLoader__.load({
-  id: '@local/dsh-codex-handover',
+  id: 'dsh-codex-handover',
   factory(require) {
     const React = require('react');
     const ReactDOM = require('react-dom');

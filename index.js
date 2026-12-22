@@ -1,5 +1,5 @@
 /**
- * @local/dsh-codex-handover — Host plugin (P1 MVP).
+ * dsh-codex-handover — Host plugin (P1 MVP).
  *
  * Take a snapshot of a local Codex worktree thread (read-only on ~/.codex) and
  * turn it into a native DSH Session that lives in the same directory, plus a

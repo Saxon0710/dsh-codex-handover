@@ -1,5 +1,5 @@
 {
-  "name": "@local/dsh-codex-handover",
+  "name": "dsh-codex-handover",
   "version": "0.1.0",
   "type": "module",
   "description": "Preview and take over a local Codex worktree thread as a native DSH session, with a read-only archive for the full history.",
@@ -7,14 +7,14 @@
   "os": [
     "win32"
   ],
-  "author": "dsh-codex-handover contributors",
-  "homepage": "https://github.com/your-org/dsh-codex-handover#readme",
+  "author": "saxon",
+  "homepage": "https://github.com/Saxon0710/dsh-codex-handover#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/your-org/dsh-codex-handover.git"
+    "url": "git+https://github.com/Saxon0710/dsh-codex-handover.git"
   },
   "bugs": {
-    "url": "https://github.com/your-org/dsh-codex-handover/issues"
+    "url": "https://github.com/Saxon0710/dsh-codex-handover/issues"
   },
   "keywords": [
     "deepseek-harness",

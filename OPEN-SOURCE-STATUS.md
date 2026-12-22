@@ -2,15 +2,30 @@
 
 Status date: 2026-12-22 · version 0.1.0.
 
+- package: **`dsh-codex-handover`**
+- author: **saxon**
+- repository: <https://github.com/Saxon0710/dsh-codex-handover>
+- license: MIT
+
 This is a working local prototype, verified on Windows with DSH `0.3.0-rc.4`
 (desktop profile) and Codex rollout `0.171.0-alpha.13.2`
 (`history_mode: paginated`). It is **not yet a public release**.
 
-## What is done (P0 hardening in the author's workspace)
+## Metadata (filled)
 
-- **License / metadata / docs** — MIT `LICENSE`; `author`, `keywords`;
-  `README.md` + `README.en.md`; example paths and thread ids in the package are
-  generic placeholders.
+- `name` is `dsh-codex-handover`; the client module id and the
+  `cordis.patch.yml` row name were updated to match.
+- `author`, `homepage`, `repository`, `bugs` point to saxon /
+  `Saxon0710/dsh-codex-handover`.
+- The npm registry returned 404 for `dsh-codex-handover` on 2026-12-22, but
+  this does not reserve the name.
+- No remote push has been done from this workspace; the GitHub repository and
+  its Actions have not been verified from here.
+
+## What is done (P0 hardening)
+
+- **License / metadata / docs** — MIT `LICENSE`; `README.md` + `README.en.md`;
+  example paths and thread ids in the package are generic placeholders.
 - **Tests + CI** — 15 zero-dependency `node:test` tests with a synthetic,
   de-identified fixture (29-line rollout + temp git worktree +
   temp `state_5.sqlite`); `npm test`; `.github/workflows/ci.yml`
@@ -34,26 +49,22 @@ This is a working local prototype, verified on Windows with DSH `0.3.0-rc.4`
 
 ## Still required before a public release (blocking)
 
-1. **Metadata placeholders.** `name` is still `@local/dsh-codex-handover`
-   (not publishable) and `homepage` / `repository` / `bugs` use `your-org`.
-   Pick a real name; if it changes, also update the module id in `client.js`
-   and the row name in `cordis.patch.yml`, then re-test and reinstall.
-   `author` is the generic "dsh-codex-handover contributors".
-2. **Real-DSH end-to-end check on this revision.** The latest features are
+1. **Real-DSH end-to-end check on this revision.** The latest features are
    covered by unit tests and a couple of live probes (normal session →
    `unknown tool "codex_archive_info"`; `continue` → injected reminder in a
    separate user/message, original prompt unchanged, correct answer), but a
    fresh GUI import/preview/continue pass was not repeated after the last
-   changes.
-3. **Untested branches / no version matrix.** Archived Codex threads
+   changes. The rename to `dsh-codex-handover` has not been exercised in a
+   running DSH profile yet.
+2. **Untested branches / no version matrix.** Archived Codex threads
    (`archived_sessions/*.zst`), `history_mode: legacy`, other Codex minor
    lines, and other DSH versions have no fixtures or matrix.
-4. **Windows only.** POSIX (path.win32 assumptions, drive letters, `\\?\`,
+3. **Windows only.** POSIX (path.win32 assumptions, drive letters, `\\?\`,
    `tasklist` in maintainer scripts) is not supported.
-5. **Visual / interaction checks.** English UI, light theme, keyboard
+4. **Visual / interaction checks.** English UI, light theme, keyboard
    flow and screen-reader output were not exercised (a Computer Use approval
    timed out; visual verification was skipped). No axe scan.
-6. **No coverage thresholds**; CI runs on windows-latest only.
+5. **No coverage thresholds**; CI runs on windows-latest only.
 
 ## Known fidelity limits (documented in README)
 

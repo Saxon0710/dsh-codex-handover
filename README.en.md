@@ -88,17 +88,16 @@ MIT, see [LICENSE](LICENSE). Not affiliated with OpenAI / Codex; Codex is an Ope
 
 ## Notes for publishers
 
-- `OPEN-SOURCE-STATUS.md` lists the metadata still to change (`name` is still `@local/...`, `repository` is a placeholder URL) and the gaps.
+- Metadata is filled: `name` = `dsh-codex-handover`, `author` = saxon, repository = https://github.com/Saxon0710/dsh-codex-handover ; see `OPEN-SOURCE-STATUS.md` for what is still missing before release.
 - The public repository contains only the plugin package, tests and CI. The author's local investigation/verification notes (personal paths, intranet addresses, session ids, screenshots) are **not** part of it.
 
 ## Development / tests
 
 ```powershell
-cd local-plugins/dsh-codex-handover
 npm test          # or: node --test
 ```
 
 - Zero dependencies: Node's built-in `node:test` + `node:assert`; requires Node ≥ 22.5 (`node:sqlite`) and `git`.
 - Tests use a **synthetic fixture** (`tests/helpers/fixture.mjs`: a 29-line synthetic rollout, a temp git repo + detached worktree, and a temp `state_5.sqlite`); they never touch the real `~/.codex`.
-- 12 tests cover: rollout analysis (user-message classification / reasoning visibility / compaction / unpaired calls), `composeMemo` authoritative facts, `buildSeed` event structure (seq / time / surfaceOp / tool-call↔result pairing / truncation / synthetic results / readable reasoning only), `estimateSeed`, index ordinal→byte-offset alignment, title byte cap, worktree + state_5.sqlite resolution (detached, branch ahead, ambiguity refusal), `importTarget` against fake DSH services, manifest/index writes, and a second import (documents the current lack of idempotency).
+- 15 tests cover: rollout analysis (user-message classification / reasoning visibility / compaction / unpaired calls), `composeMemo` authoritative facts, `buildSeed` event structure (seq / time / surfaceOp / tool-call↔result pairing / truncation / synthetic results / readable reasoning only), `estimateSeed`, index ordinal→byte-offset alignment, title byte cap, the `codexCompat` version guard, worktree + state_5.sqlite resolution (detached, branch ahead, ambiguity refusal), `importTarget` against fake DSH services, manifest/index/lock writes, idempotency / forceNew, failure cleanup and signal abort.
 - CI: `.github/workflows/ci.yml` (windows-latest, Node 24; syntax check + `npm test`). There is **no** real-DSH e2e and no fixture for archived (`.zst`) threads / legacy history yet.

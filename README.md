@@ -88,17 +88,16 @@ MIT，见 [LICENSE](LICENSE)。与 OpenAI / Codex 无关联；Codex 是 OpenAI �
 
 ## 面向发布者的说明
 
-- 包内 `OPEN-SOURCE-STATUS.md` 列出了发布前还需要改的元数据（`name` 仍是 `@local/...`、`repository` 是占位 URL）与缺口。
+- 元数据已填好：`name` = `dsh-codex-handover`、`author` = saxon、仓库 = https://github.com/Saxon0710/dsh-codex-handover ；发布前仍缺的项目见 `OPEN-SOURCE-STATUS.md`。
 - 公开仓库只包含插件包、测试与 CI。作者本机的调查 / 验证记录（含个人路径、内网地址、会话 id、截图）**不入库**；安装 / 使用见上面的 README。
 
 ## 开发与测试
 
 ```powershell
-cd local-plugins/dsh-codex-handover
 npm test          # or: node --test
 ```
 
 - 零依赖：Node 内置 `node:test` + `node:assert`；需要 Node ≥ 22.5（`node:sqlite`）和 `git`。
 - 测试用**合成 fixture**（`tests/helpers/fixture.mjs`：29 行合成 rollout、临时 git 仓库 + detached worktree、临时 `state_5.sqlite`）；不读写真实 `~/.codex`。
-- 12 个测试覆盖：rollout 解析（用户消息分类 / reasoning 可见性 / compaction / 未配对调用）、`composeMemo` 权威事实、`buildSeed` 事件结构（seq / time / surfaceOp / tool-call↔result 配对 / 截断 / 合成结果 / 只读 reasoning）、`estimateSeed`、索引 ordinal→byte offset 对齐、标题字节截断、worktree + state_5.sqlite 解析（detached、分支 ahead、歧义拒绝）、`importTarget` 与假 DSH services 的调用、manifest/index 写盘、第二次导入（记录当前无幂等）。
+- 15 个测试覆盖：rollout 解析（用户消息分类 / reasoning 可见性 / compaction / 未配对调用）、`composeMemo` 权威事实、`buildSeed` 事件结构（seq / time / surfaceOp / tool-call↔result 配对 / 截断 / 合成结果 / 只读 reasoning）、`estimateSeed`、索引 ordinal→byte offset 对齐、标题字节截断、`codexCompat` 版本守卫、worktree + state_5.sqlite 解析（detached、分支 ahead、歧义拒绝）、`importTarget` 与假 DSH services 的调用、manifest/index/lock 写盘、幂等 / forceNew、失败清理、signal abort。
 - CI：`.github/workflows/ci.yml`（windows-latest，Node 24；语法检查 + `npm test`）。**没有** 真实 DSH 的 e2e，也没有 `.zst` 归档线程 / legacy history 的 fixture。

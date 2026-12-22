@@ -1,6 +1,6 @@
 - insert:
     - id: codex-handover
-      name: '@local/dsh-codex-handover'
+      name: 'dsh-codex-handover'
       config:
         budget: 450000
         maxOutput: 4000
