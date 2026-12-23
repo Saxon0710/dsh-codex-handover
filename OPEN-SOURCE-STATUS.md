@@ -37,7 +37,13 @@ This is a working local prototype. Linux was verified with Node 24 under WSL Ubu
   session (`importState: preparing` → `complete` / `failed`); a created session
   is archived best-effort on failure; import cancellation (`AbortController` +
   signal checks); source drift in `codex_archive_info` / `manage list`;
-  advisory per-thread handover lock + activity warnings.
+  hard per-thread handover owner lock (atomic O_EXCL; forceTakeover override; unlock and release on archive)
+  + Codex thread-writer activity detection (live pid or mtime < 15 min).
+- **Search / reading** — archive search uses a lazy FTS5 trigram sidecar (`search.sqlite`)
+  for queries ≥3 chars with linear fallback for short queries / missing index; `reindex` in
+  manage; zstd reads use a bounded LRU cache; preview + import are cancellable;
+  conservative `isError` inference from explicit non-zero exit codes; 34 tests with
+  robustness fixtures.
 - **Platform / format guard** — Windows / macOS / Linux are supported (`os: ["win32","darwin","linux"]`; POSIX `normKey` is case-sensitive + realpath-canonicalized; POSIX path-literal / attachment scanning). Linux was verified under WSL Ubuntu 24.04 + Node 24; macOS passed the tests on GitHub Actions macos-latest (run 50953116272). `codexCompat()` blocks a different major.minor
   Codex line than the tested `0.171` (override: `allowUntestedCodexVersion`),
   same-line patches / non-`paginated` history modes only warn.
@@ -85,8 +91,9 @@ This is a working local prototype. Linux was verified with Node 24 under WSL Ubu
 Encrypted reasoning (~98% of reasoning items) and encrypted compaction
 summaries are unreadable; Codex developer instructions are dropped; `isError`
 is a conservative heuristic from explicit non-zero exit-code markers; step splitting is heuristic; historical Codex tool names may
-mislead the model; `codex_archive_search` scans the rollout linearly;
-the lock is advisory (no hard mutex / process check); import is not a
+mislead the model; `codex_archive_search` uses an FTS5 trigram index for queries ≥3 chars
+(short queries fall back to a linear scan); the lock is a per-thread owner lock with
+`forceTakeover` override (Codex activity detection is best-effort); import is not a
 transaction (DSH has no delete API — failures archive best-effort).
 
 ## What is not in this repository

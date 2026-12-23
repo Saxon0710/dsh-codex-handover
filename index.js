@@ -87,11 +87,53 @@ function cachedRolloutBytes(file) {
 function codexThreadWriterLockFile(threadId) { return path.join(codexHome(), 'thread-writer-locks', `${threadId}.lock`); }
 function handoverLockFile(threadId) { return path.join(archiveRoot(), 'locks', `${threadId}.json`); }
 function readHandoverLock(threadId) { return readJson(handoverLockFile(threadId)); }
-function writeHandoverLock(threadId, sessionId, ordinal) {
+/**
+ * Acquire the per-thread DSH handover lock atomically (O_EXCL). A lock owned by another session is
+ * refused unless `force` is set (the caller must have an explicit forceTakeover confirmation).
+ */
+function acquireHandoverLock(threadId, sessionId, ordinal, { force = false } = {}) {
+  const file = handoverLockFile(threadId);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const now = new Date().toISOString();
+  const payload = { v: 2, threadId, sessionId, ownerPid: process.pid, createdAt: now, updatedAt: now, at: now, lastOrdinal: ordinal ?? null };
+  const text = JSON.stringify(payload, null, 2) + '\n';
   try {
-    fs.mkdirSync(path.dirname(handoverLockFile(threadId)), { recursive: true });
-    fs.writeFileSync(handoverLockFile(threadId), JSON.stringify({ threadId, sessionId, at: new Date().toISOString(), lastOrdinal: ordinal ?? null }, null, 2) + '\n', 'utf8');
+    fs.writeFileSync(file, text, { encoding: 'utf8', flag: 'wx' });
+    return { acquired: true, replaced: null };
+  } catch (e) {
+    if (e?.code !== 'EEXIST') throw e;
+    const prev = readHandoverLock(threadId);
+    if (!prev) throw new Error(`handover lock ${file} exists but is unreadable; inspect it or call codex_handover_manage action="unlock" threadId="${threadId}"`);
+    if (prev.sessionId && !force) {
+      const err = new Error(`this Codex thread is already handed over to DSH session ${prev.sessionId} (locked ${prev.at || prev.updatedAt || '?'}); archive/unlock it or pass forceTakeover:true`);
+      err.code = 'HANDOVER_LOCKED';
+      throw err;
+    }
+    fs.writeFileSync(file, text, 'utf8');
+    return { acquired: true, replaced: prev };
+  }
+}
+function releaseHandoverLock(threadId, sessionId) {
+  const lock = readHandoverLock(threadId);
+  if (!lock) return false;
+  if (sessionId && lock.sessionId !== sessionId) return false;
+  try { fs.rmSync(handoverLockFile(threadId), { force: true }); return true; } catch { return false; }
+}
+function restoreHandoverLock(threadId, lock) {
+  try { fs.writeFileSync(handoverLockFile(threadId), JSON.stringify(lock, null, 2) + '\n', 'utf8'); } catch {}
+}
+/** Is the Codex-side thread writer lock considered active? Explicit live pid or fresh mtime; fail conservative = false for old unknown locks. */
+function readCodexWriterActivity(lf) {
+  let st; try { st = fs.statSync(lf); } catch { return null; }
+  const ageMs = Date.now() - st.mtimeMs;
+  let pid = null;
+  try {
+    const j = JSON.parse(fs.readFileSync(lf, 'utf8'));
+    for (const k of ['pid', 'processId', 'ownerPid', 'codexPid']) if (Number.isInteger(j?.[k]) && j[k] > 0) { pid = j[k]; break; }
   } catch {}
+  let pidAlive = false;
+  if (pid != null) { try { process.kill(pid, 0); pidAlive = true; } catch (e) { if (e?.code === 'EPERM') pidAlive = true; } }
+  return { codexLockFile: lf, codexLockMtimeMs: st.mtimeMs, codexLockAgeMs: ageMs, codexLockPid: pid, codexLockActive: pidAlive || ageMs < 15 * 60 * 1000 };
 }
 
 // ---------------------------------------------------------------- analysis target
@@ -125,7 +167,12 @@ async function analyzeTarget({ worktree, thread, withOffsets = false, signalCall
   const activity = {};
   try {
     const lf = codexThreadWriterLockFile(resolved.threadId);
-    if (fs.existsSync(lf)) { activity.codexLockFile = lf; warnings.push(`Codex 线程写锁文件存在（${lf}）→ 该线程可能正被 Codex 使用；请确认 Codex 那头已停止后再接手。`); }
+    const x = readCodexWriterActivity(lf);
+    if (x) {
+      Object.assign(activity, x);
+      if (x.codexLockActive) warnings.push(`Codex 线程写锁文件存在且判定为活跃（${lf}${x.codexLockPid ? '，pid ' + x.codexLockPid : ''}）→ 该线程可能正被 Codex 使用；请确认 Codex 那头已停止；默认 import 会被拒绝（forceTakeover 可覆盖）。`);
+      else warnings.push(`Codex 线程写锁文件存在但看起来已陈旧（${lf}，${Math.round(x.codexLockAgeMs / 60000)} 分钟前）→ 仅提示；接手前仍请确认 Codex 已停止。`);
+    }
   } catch {}
   if (typeof a.mtimeMs === 'number' && Date.now() - a.mtimeMs < 5 * 60 * 1000) {
     activity.recentSourceWrite = true;
@@ -195,7 +242,7 @@ function dedupeResult(m, est) {
   };
 }
 
-async function importTarget(ctx, { worktree, thread, cwd, budget, maxOutput, signal, onProgress, forceNew = false, allowUntested = false }) {
+async function importTarget(ctx, { worktree, thread, cwd, budget, maxOutput, signal, onProgress, forceNew = false, allowUntested = false, forceTakeover = false }) {
   const budgetChars = Number.isFinite(budget) ? budget : 450000;
   const maxOutputChars = Number.isFinite(maxOutput) ? maxOutput : 4000;
   const abortErr = () => { const e = new Error('aborted'); e.name = 'AbortError'; return e; };
@@ -209,6 +256,9 @@ async function importTarget(ctx, { worktree, thread, cwd, budget, maxOutput, sig
   throwIfAborted();
   if (target.compat?.blocking && !allowUntested) {
     throw new Error(`Codex rollout version ${target.compat.cliVersion} is outside the tested 0.171 line; refusing to import. Set allowUntestedCodexVersion: true (or --allow-untested / profile config) to try anyway.`);
+  }
+  if (target.activity?.codexLockActive && !forceTakeover) {
+    throw new Error(`Codex thread writer lock is active for ${target.activity.codexLockFile}${target.activity.codexLockPid ? ' (pid ' + target.activity.codexLockPid + ')' : ''}; confirm Codex has stopped and pass forceTakeover:true (--force-takeover) to import anyway.`);
   }
   const cwdToUse = cwd ? stripLong(path.resolve(cwd)) : target.targetCwd;
   if (!cwdToUse || !fs.existsSync(cwdToUse) || !fs.statSync(cwdToUse).isDirectory()) {
@@ -235,8 +285,10 @@ async function importTarget(ctx, { worktree, thread, cwd, budget, maxOutput, sig
     : [];
   const priorLock = readHandoverLock(target.threadId);
   if (priorLock && priorLock.sessionId) {
-    extraWarnings.push(`该 Codex 线程已由 DSH 会话 ${priorLock.sessionId} 接手（${priorLock.at}）；同一个工作树不要在多个会话里同时操作。`);
+    if (!forceTakeover) throw new Error(`this Codex thread is already handed over to DSH session ${priorLock.sessionId} (locked ${priorLock.at || priorLock.updatedAt || '?'}); archive/unlock it or pass forceTakeover:true`);
+    extraWarnings.push(`forceTakeover：覆盖了原 handover lock（原会话 ${priorLock.sessionId}）；同一个工作树不要在多个会话里同时操作。`);
   }
+  if (target.activity?.codexLockActive && forceTakeover) extraWarnings.push('forceTakeover：无视了 Codex 线程写锁文件的活跃判定。');
 
   const sessionId = 'session-' + crypto.randomUUID();
   const baseTitle = target.threadTitle;
@@ -264,7 +316,7 @@ async function importTarget(ctx, { worktree, thread, cwd, budget, maxOutput, sig
       firstOrdinal: a.firstOrdinal, lastOrdinal: a.lastOrdinal, lastTs: a.lastTs, lineCount: a.lineCount,
       firstTs: a.firstTs, stableDuringRead: a.stableDuringRead,
     },
-    options: { mode: 'latest-window', cutOrdinal: est.cutOrdinal, budget: budgetChars, maxOutput: maxOutputChars, forceNew: forceNew === true },
+    options: { mode: 'latest-window', cutOrdinal: est.cutOrdinal, budget: budgetChars, maxOutput: maxOutputChars, forceNew: forceNew === true, forceTakeover: forceTakeover === true },
     seedEstimate: est, seedStats: seed.stats, seedEvents: seed.events.length, handoverTextLength: seed.handoverTextLength,
     authoritativeFacts: authoritativeFacts(a, { wt: target.wt, targetCwd: cwdToUse }).join('\n'),
     warnings: [...target.warnings, ...extraWarnings], signals: target.signals,
@@ -281,6 +333,15 @@ async function importTarget(ctx, { worktree, thread, cwd, budget, maxOutput, sig
   } catch (e) {
     manifest.archiveError = String(e?.message ?? e);
     writeManifest();
+  }
+
+  // Acquire the per-thread owner lock atomically before creating anything in DSH.
+  let lockState = null;
+  try {
+    lockState = acquireHandoverLock(target.threadId, sessionId, a.lastOrdinal, { force: forceTakeover });
+  } catch (e) {
+    try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
+    throw e;
   }
 
   let sessionCreated = false;
@@ -327,6 +388,12 @@ async function importTarget(ctx, { worktree, thread, cwd, budget, maxOutput, sig
     } else {
       try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
     }
+    if (lockState) {
+      try {
+        if (lockState.replaced) restoreHandoverLock(target.threadId, lockState.replaced);
+        else releaseHandoverLock(target.threadId, sessionId);
+      } catch {}
+    }
     if (fs.existsSync(dir)) { try { writeManifest(); } catch {} }
     throw e;
   }
@@ -338,7 +405,6 @@ async function importTarget(ctx, { worktree, thread, cwd, budget, maxOutput, sig
   manifest.completedAt = new Date().toISOString();
   if (earlierSameSource.length) manifest.supersedes = earlierSameSource.map((m) => m.sessionId);
   writeManifest();
-  writeHandoverLock(target.threadId, sessionId, a.lastOrdinal);
   report('done', 100);
 
   return {
@@ -396,7 +462,97 @@ function formatArchiveItem(obj, maxChars) {
   return head + '\n' + body;
 }
 
-async function archiveSearch(manifest, query, limit) {
+function sqliteBuiltin() {
+  let m;
+  try { m = process.getBuiltinModule('node:sqlite'); } catch (e) { throw new Error('node:sqlite is not available: ' + (e?.message ?? e)); }
+  if (!m || !m.DatabaseSync) throw new Error('node:sqlite is not available');
+  return m;
+}
+function searchIndexPath(sessionId) { return path.join(archiveDir(sessionId), 'search.sqlite'); }
+const SEARCH_INDEX_VERSION = 1;
+
+/** Validate a session's FTS sidecar against the manifest snapshot; returns row count or null if (re)build is needed. */
+function searchIndexValid(manifest) {
+  const f = searchIndexPath(manifest.sessionId);
+  if (!fs.existsSync(f)) return null;
+  let db = null;
+  try {
+    db = new (sqliteBuiltin().DatabaseSync)(f, { readOnly: true });
+    const v = db.prepare('PRAGMA user_version').get()?.user_version;
+    const meta = db.prepare('select v from meta where k = ?').get('source_sha256');
+    const cnt = db.prepare('select count(*) as c from lines').get()?.c ?? 0;
+    if (v === SEARCH_INDEX_VERSION && meta && meta.v === manifest.source?.sha256 && cnt > 0) return cnt;
+    return null;
+  } catch { return null; } finally { try { db?.close(); } catch {} }
+}
+
+/** Build the sidecar FTS5 trigram index (lazy, atomic temp+rename). Node 24's sqlite has FTS5 trigram. */
+async function buildSearchIndex(manifest) {
+  const f = searchIndexPath(manifest.sessionId);
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  const tmp = f + '.tmp-' + process.pid + '-' + Date.now();
+  const { DatabaseSync } = sqliteBuiltin();
+  let db = null;
+  try {
+    db = new DatabaseSync(tmp);
+    db.exec('PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF;');
+    db.exec("CREATE VIRTUAL TABLE lines USING fts5(ordinal UNINDEXED, ts UNINDEXED, kind UNINDEXED, label UNINDEXED, text UNINDEXED, hay, tokenize='trigram')");
+    db.exec('CREATE TABLE meta (k TEXT PRIMARY KEY, v TEXT)');
+    const ins = db.prepare('INSERT INTO lines (ordinal, ts, kind, label, text, hay) VALUES (?,?,?,?,?,?)');
+    db.exec('BEGIN');
+    const rl = readline.createInterface({ input: rolloutTextStream(manifest.source.rolloutFile), crlfDelay: Infinity });
+    let count = 0;
+    for await (const line of rl) {
+      let obj; try { obj = JSON.parse(line); } catch { continue; }
+      const d = describeItem(obj);
+      const label = String(d.label ?? ''); const text = String(d.text ?? '');
+      ins.run(Number.isFinite(obj.ordinal) ? obj.ordinal : null, obj.timestamp ?? null, d.kind ?? null, label, text, (label + '\n' + text).toLowerCase());
+      count++;
+    }
+    db.exec('COMMIT');
+    db.exec('PRAGMA user_version = ' + SEARCH_INDEX_VERSION);
+    const setMeta = db.prepare('INSERT INTO meta (k, v) VALUES (?, ?)');
+    setMeta.run('source_sha256', manifest.source?.sha256 ?? '');
+    setMeta.run('built_at', new Date().toISOString());
+    db.close(); db = null;
+    try { fs.rmSync(f, { force: true }); } catch {}
+    fs.renameSync(tmp, f);
+    return { built: true, lines: count };
+  } catch (e) {
+    try { db?.close(); } catch {}
+    try { fs.rmSync(tmp, { force: true }); } catch {}
+    throw e;
+  }
+}
+
+async function ensureSearchIndex(manifest) {
+  const valid = searchIndexValid(manifest);
+  if (valid != null) return { built: false, lines: valid };
+  return buildSearchIndex(manifest);
+}
+
+/** FTS5 query over the trigram index: q must be >=3 unicode chars and already lower-cased. Returns hits in ordinal order. */
+function archiveSearchIndexed(manifest, ql, n) {
+  const { DatabaseSync } = sqliteBuiltin();
+  const db = new DatabaseSync(searchIndexPath(manifest.sessionId), { readOnly: true });
+  try {
+    const match = '"' + ql.replace(/"/g, '""') + '"';
+    const rows = db.prepare('SELECT ordinal, ts, kind, label, text FROM lines WHERE lines MATCH ? ORDER BY rowid LIMIT ?').all(match, n);
+    const total = db.prepare('SELECT count(*) AS c FROM lines').get()?.c ?? 0;
+    const hits = [];
+    for (const r of rows) {
+      const src = String(r.label ?? '') + '\n' + String(r.text ?? '');
+      const i = src.toLowerCase().indexOf(ql);
+      if (i < 0) continue;
+      const start = Math.max(0, i - 140); const end = Math.min(src.length, i + ql.length + 220);
+      hits.push({ ordinal: r.ordinal, ts: r.ts, kind: r.kind, label: r.label, snippet: (start > 0 ? '…' : '') + src.slice(start, end) + (end < src.length ? '…' : '') });
+    }
+    return { hits, scannedLines: total };
+  } finally { try { db.close(); } catch {} }
+}
+
+/** Original linear scan; also the fallback for short queries / missing or unreadable index. */
+async function archiveSearchLinear(manifest, query, limit) {
   const q = String(query ?? '').trim();
   if (!q) throw new Error('query must not be empty');
   const n = Math.min(Math.max(Number(limit) || 10, 1), 30);
@@ -421,6 +577,26 @@ async function archiveSearch(manifest, query, limit) {
   return { query: q, hits, scannedLines: scanned, note: hits.length >= n ? `stopped after ${n} hits` : undefined };
 }
 
+async function archiveSearch(manifest, query, limit) {
+  const q = String(query ?? '').trim();
+  if (!q) throw new Error('query must not be empty');
+  const n = Math.min(Math.max(Number(limit) || 10, 1), 30);
+  const ql = q.toLowerCase();
+  if ([...ql].length >= 3) {
+    let idxErr = null;
+    try { await ensureSearchIndex(manifest); } catch (e) { idxErr = e; }
+    if (!idxErr) {
+      try {
+        const r = archiveSearchIndexed(manifest, ql, n);
+        return { query: q, hits: r.hits, scannedLines: r.scannedLines, engine: 'fts5-trigram', note: r.hits.length >= n ? `stopped after ${n} hits` : undefined };
+      } catch (e) { idxErr = e; }
+    }
+    const r = await archiveSearchLinear(manifest, query, limit);
+    return { ...r, engine: 'linear-fallback', indexError: String(idxErr?.message ?? idxErr) };
+  }
+  const r = await archiveSearchLinear(manifest, query, limit);
+  return { ...r, engine: 'linear-short-query' };
+}
 // ---------------------------------------------------------------- plugin
 export function apply(ctx, config = {}) {
   if (!['win32', 'darwin', 'linux'].includes(process.platform)) {
@@ -450,12 +626,12 @@ export function apply(ctx, config = {}) {
 
   ctx.tools.register({
     name: 'codex_handover_import',
-    description: 'Import a read-only snapshot of a local Codex worktree thread as a NEW native DSH Session whose working directory is the worktree. ONLY call after the user explicitly asks to take over that Codex thread. This creates a real DSH session (visible in the sidebar), attaches it to a workspace for that directory, and installs a read-only archive (codex_archive_* tools usable inside the new session). It never writes ~/.codex, never changes git state, and does not inherit Codex permissions. Importing the SAME snapshot again returns the existing session (deduplicated: true); pass forceNew: true to create another one on purpose.',
-    parameters: { type: 'object', properties: { worktreePath: { type: 'string', description: 'Codex worktree directory' }, threadId: { type: 'string', description: 'Codex thread id (optional)' }, cwd: { type: 'string', description: 'Working directory for the new DSH session; defaults to the worktree directory' }, maxOutputChars: { type: 'number', description: 'Per tool-output char cap inside the seed (default 4000)' }, forceNew: { type: 'boolean', description: 'Create a new session even when this exact snapshot was already imported (default false)' }, allowUntestedCodexVersion: { type: 'boolean', description: 'Proceed even when session_meta.cli_version is outside the tested 0.171 line (default false)' } }, additionalProperties: false },
+    description: 'Import a read-only snapshot of a local Codex worktree thread as a NEW native DSH Session whose working directory is the worktree. ONLY call after the user explicitly asks to take over that Codex thread. This creates a real DSH session (visible in the sidebar), attaches it to a workspace for that directory, and installs a read-only archive (codex_archive_* tools usable inside the new session). It never writes ~/.codex, never changes git state, and does not inherit Codex permissions. Importing the SAME snapshot again returns the existing session (deduplicated: true); pass forceNew: true to create another one on purpose. If the per-thread handover lock is owned by another session, or the Codex thread-writer lock looks active, import is refused by default; pass forceTakeover: true only after confirming it is safe.',
+    parameters: { type: 'object', properties: { worktreePath: { type: 'string', description: 'Codex worktree directory' }, threadId: { type: 'string', description: 'Codex thread id (optional)' }, cwd: { type: 'string', description: 'Working directory for the new DSH session; defaults to the worktree directory' }, maxOutputChars: { type: 'number', description: 'Per tool-output char cap inside the seed (default 4000)' }, forceNew: { type: 'boolean', description: 'Create a new session even when this exact snapshot was already imported (default false)' }, allowUntestedCodexVersion: { type: 'boolean', description: 'Proceed even when session_meta.cli_version is outside the tested 0.171 line (default false)' }, forceTakeover: { type: 'boolean', description: 'Override the per-thread DSH handover lock / active Codex writer lock (default false; only after confirming Codex has stopped)' } }, additionalProperties: false },
     output: { schema: outObj({ ok: { type: 'boolean' }, sessionId: { type: 'string' }, title: { type: 'string' }, cwd: { type: 'string' }, attached: { type: 'boolean' }, warnings: { type: 'array' } }), render: jsonText },
     timeoutMs: 600000,
     async execute(args, exec) {
-      return importTarget(ctx, { worktree: args?.worktreePath, thread: args?.threadId, cwd: args?.cwd, maxOutput: args?.maxOutputChars ?? cfg.maxOutput, budget: cfg.budget, signal: exec?.signal, forceNew: args?.forceNew === true, allowUntested: args?.allowUntestedCodexVersion === true || cfg.allowUntestedCodexVersion === true });
+      return importTarget(ctx, { worktree: args?.worktreePath, thread: args?.threadId, cwd: args?.cwd, maxOutput: args?.maxOutputChars ?? cfg.maxOutput, budget: cfg.budget, signal: exec?.signal, forceNew: args?.forceNew === true, allowUntested: args?.allowUntestedCodexVersion === true || cfg.allowUntestedCodexVersion === true, forceTakeover: args?.forceTakeover === true });
     },
   });
 
@@ -540,8 +716,8 @@ export function apply(ctx, config = {}) {
 
   ctx.tools.register({
     name: 'codex_handover_manage',
-    description: 'Manage Codex handover imports in this profile. action="list" lists imported sessions (manifest-backed: sessionId, title, source thread, import time, importState, source drift). action="archive" archives one imported session through the workspace registry (hides it from the sidebar, keeps all files). Only manifest-backed Codex handover sessions are accepted.',
-    parameters: { type: 'object', properties: { action: { type: 'string', enum: ['list', 'archive'], description: 'list | archive' }, sessionId: { type: 'string', description: 'Required for archive' } }, required: ['action'], additionalProperties: false },
+    description: 'Manage Codex handover imports in this profile. action="list" lists imported sessions (manifest-backed: sessionId, title, source thread, import time, importState, source drift). action="archive" archives one imported session through the workspace registry (hides it from the sidebar, keeps all files) and releases the per-thread handover lock when it belongs to that session. action="unlock" (requires threadId) clears the per-thread handover lock. action="reindex" (requires sessionId) rebuilds the FTS search index. Only manifest-backed Codex handover sessions are accepted for archive.',
+    parameters: { type: 'object', properties: { action: { type: 'string', enum: ['list', 'archive', 'unlock', 'reindex'], description: 'list | archive | unlock' }, sessionId: { type: 'string', description: 'Required for archive' }, threadId: { type: 'string', description: 'Required for unlock' } }, required: ['action'], additionalProperties: false },
     output: { schema: outObj({ ok: { type: 'boolean' }, sessions: { type: 'array' } }), render: jsonText },
     timeoutMs: 60000,
     async execute(args) {
@@ -554,9 +730,27 @@ export function apply(ctx, config = {}) {
         const sid = String(args?.sessionId ?? '');
         if (!sid) throw new Error('sessionId is required for archive');
         // Only sessions created by this plugin (manifest-backed; includes failed partial ones) may be archived.
-        if (!loadManifest(sid)) throw new Error('not a Codex handover session (no archive manifest): ' + sid);
+        const m = loadManifest(sid);
+        if (!m) throw new Error('not a Codex handover session (no archive manifest): ' + sid);
         await ctx.workspaceRegistry.archiveSession(sid);
-        return { ok: true, sessionId: sid, archived: true };
+        const lockReleased = releaseHandoverLock(m.threadId, sid);
+        return { ok: true, sessionId: sid, archived: true, lockReleased };
+      }
+      if (args?.action === 'reindex') {
+        const sid = String(args?.sessionId ?? '');
+        if (!sid) throw new Error('sessionId is required for reindex');
+        const m = loadManifest(sid);
+        if (!m) throw new Error('not a Codex handover session (no archive manifest): ' + sid);
+        const r = await buildSearchIndex(m);
+        return { ok: true, sessionId: sid, reindexed: true, lines: r.lines };
+      }
+      if (args?.action === 'unlock') {
+        const tid = String(args?.threadId ?? '');
+        if (!tid) throw new Error('threadId is required for unlock');
+        const lock = readHandoverLock(tid);
+        if (!lock) return { ok: true, threadId: tid, unlocked: false, note: 'no lock file' };
+        fs.rmSync(handoverLockFile(tid), { force: true });
+        return { ok: true, threadId: tid, unlocked: true, previousOwner: lock.sessionId ?? null };
       }
       throw new Error('unknown action: ' + String(args?.action));
     },
@@ -659,6 +853,7 @@ export function apply(ctx, config = {}) {
                 worktree: body.worktreePath, thread: body.threadId, cwd: body.cwd, budget: cfg.budget, maxOutput: cfg.maxOutput,
                 signal: request.signal, onProgress: (p) => send({ type: 'progress', ...p }),
                 allowUntested: body.allowUntestedCodexVersion === true || cfg.allowUntestedCodexVersion === true,
+                forceTakeover: body.forceTakeover === true || cfg.forceTakeover === true,
               });
               send({ type: 'outcome', outcome: { ok: true, result } });
             } catch (e) {
@@ -704,6 +899,7 @@ export function apply(ctx, config = {}) {
         for (let i = 0; i < rest.length; i++) {
           if (rest[i] === '--new') continue;
           if (rest[i] === '--allow-untested') continue;
+          if (rest[i] === '--force-takeover') continue;
           if (rest[i].startsWith('--')) { i++; continue; }
           wtArg = rest[i]; break;
         }
@@ -711,8 +907,9 @@ export function apply(ctx, config = {}) {
         const cwd = flagOf(rest, '--cwd');
         const forceNew = rest.includes('--new');
         const allowUntested = rest.includes('--allow-untested');
+        const forceTakeover = rest.includes('--force-takeover');
         if (action === 'help' || (!wtArg && !thread)) {
-          return { kind: 'success', text: '用法:\n/codex-takeover preview "<worktree 路径>" [--thread <id>]\n/codex-takeover import "<worktree 路径>" [--cwd <DSH 工作目录>] [--thread <id>] [--new] [--allow-untested]\n\npreview 只读不改任何东西；import 默认幂等（相同快照返回已有会话），加 --new 才会强制新建；Codex cli_version 不在已测试的 0.171 系列时默认拒绝导入，加 --allow-untested 才放行。不改 Codex 数据、不改 git。' };
+          return { kind: 'success', text: '用法:\n/codex-takeover preview "<worktree 路径>" [--thread <id>]\n/codex-takeover import "<worktree 路径>" [--cwd <DSH 工作目录>] [--thread <id>] [--new] [--allow-untested] [--force-takeover]\n\npreview 只读不改任何东西；import 默认幂等（相同快照返回已有会话），加 --new 才会强制新建；Codex cli_version 不在已测试的 0.171 系列时默认拒绝导入，加 --allow-untested 才放行；线程已被其它 DSH 会话接手或 Codex 写锁活跃时默认拒绝，加 --force-takeover 才覆盖。不改 Codex 数据、不改 git。' };
         }
         if (action === 'preview') {
           const t = await analyzeTarget({ worktree: wtArg, thread, signalCalls: cfg.signalCalls });
@@ -730,7 +927,7 @@ export function apply(ctx, config = {}) {
           return { kind: 'success', text: lines.join('\n') };
         }
         // import
-        const r = await importTarget(ctx, { worktree: wtArg, thread, cwd, budget: cfg.budget, maxOutput: cfg.maxOutput, forceNew, allowUntested: allowUntested || cfg.allowUntestedCodexVersion === true });
+        const r = await importTarget(ctx, { worktree: wtArg, thread, cwd, budget: cfg.budget, maxOutput: cfg.maxOutput, forceNew, allowUntested: allowUntested || cfg.allowUntestedCodexVersion === true, forceTakeover: forceTakeover || cfg.forceTakeover === true });
         const lines = [];
         if (r.deduplicated) lines.push(`♻️ 相同快照已经导入过 → 返回已有会话（幂等命中；要强制新建用 --new）：${r.title}`);
         else lines.push(`✅ 已创建 DSH 会话：${r.title}`);
@@ -778,4 +975,4 @@ export function apply(ctx, config = {}) {
 }
 
 // Exported for the test-suite (node --test); the DSH loader only needs apply/inject/name.
-export { importTarget, analyzeTarget, previewSummary, readRawOrdinal, archiveSearch };
+export { importTarget, analyzeTarget, previewSummary, readRawOrdinal, archiveSearch, archiveSearchLinear, acquireHandoverLock, releaseHandoverLock, readHandoverLock, readCodexWriterActivity };

@@ -54,9 +54,16 @@ Under `$DSH_HOME/storages/codex-handover/<sessionId>/`:
   snapshot, warnings, `importState` (`preparing` / `complete` / `failed`),
   `importKey`, `supersedes`, `workspaceId`, `cleanup`/`cleanupError`.
 - `index.jsonl` — one record per rollout line: ordinal → byte offset + length.
+- `search.sqlite` — lazy FTS5 trigram search index over the described lines (created on
+  first query ≥3 chars; rebuilt on `manage reindex` or when the source sha changes;
+  short queries / missing index fall back to a linear scan).
 
 No copy of the rollout is made. Under `.../locks/<threadId>.json` the plugin
-records the advisory handover owner (`sessionId`, time, last ordinal).
+records the per-thread handover owner (`sessionId`, v2, pid, time, last ordinal);
+imports are refused while another owner holds it unless `forceTakeover` is set,
+and `manage archive` / `manage unlock` release it. A Codex-side
+`~/.codex/thread-writer-locks/<threadId>.lock` is treated as active when a live
+pid is parsed from it or its mtime is < 15 minutes old.
 
 ## Guards and robustness
 
@@ -105,7 +112,8 @@ See `README.md` / `README.en.md` (“limitations”) and `OPEN-SOURCE-STATUS.md`
 encrypted reasoning and compaction summaries are unreadable, developer
 instructions are not seeded, `isError` is a conservative heuristic from explicit
 non-zero exit-code markers, step splitting is heuristic, archive search is a
-linear scan, history tool names may mislead the model, and the lock is advisory.
-macOS was verified via CI tests (run 50953116272) and Linux under WSL; there is
+scan (FTS5 trigram for ≥3 chars), history tool names may mislead the model, and the
+per-thread lock is owner-based with forceTakeover. macOS was verified via CI tests
+(run 50953116272) and Linux under WSL; there is
 no real-DSH end-to-end test in CI, and coverage thresholds are enforced by
 `npm run test:coverage`.

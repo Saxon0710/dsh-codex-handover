@@ -170,7 +170,7 @@ test('same snapshot is idempotent; forceNew creates another session', async () =
   assert.equal(dedup.sessionId, importedFirst.sessionId);
   assert.equal(ids.length, 0, 'dedupe must not call sessionData.create');
 
-  const forced = await importTarget(fakeCtx, { worktree: wtFix.wt, budget: 450000, maxOutput: 4000, forceNew: true });
+  const forced = await importTarget(fakeCtx, { worktree: wtFix.wt, budget: 450000, maxOutput: 4000, forceNew: true, forceTakeover: true });
   assert.equal(forced.deduplicated, false);
   assert.notEqual(forced.sessionId, importedFirst.sessionId);
   assert.equal(ids.length, 1);
@@ -191,7 +191,7 @@ test('a failure after session creation tries to archive the partial session and 
     workspaceRegistry: { async archiveSession(id) { archivedId = id; } },
   };
   await assert.rejects(
-    importTarget(fakeCtx, { worktree: wtFix.wt, budget: 450000, maxOutput: 4000, forceNew: true }),
+    importTarget(fakeCtx, { worktree: wtFix.wt, budget: 450000, maxOutput: 4000, forceNew: true, forceTakeover: true }),
     /failed to create the DSH agent from the seed: boom-from-test/,
   );
   assert.ok(archivedId && archivedId.startsWith('session-'));

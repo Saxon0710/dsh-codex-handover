@@ -6,6 +6,8 @@
 - T9: bounded LRU cache for decompressed zstd rollouts (`zstdCacheBytes`, default 64 MiB; invalidated by size+mtime).
 - T13a: conservative `isError` inference from explicit non-zero exit-code markers (`stats.inferredErrors`).
 - T16: robustness fixtures (missing session_meta/cli_version, ordinal gap, malformed line, BOM, CRLF, unknown item types, empty file, truncated zstd) -> 34 tests.
+- T10: lazy FTS5 trigram sidecar search index (`search.sqlite`) for queries >=3 chars, linear fallback, `reindex`.
+- T11: per-thread handover owner lock (atomic O_EXCL, forceTakeover, unlock / release on archive) + Codex writer-lock activity detection.
 
 ## 0.1.0 — early prototype (prerelease)
 

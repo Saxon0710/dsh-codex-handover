@@ -57,7 +57,7 @@
 | 工具 | 作用 |
 |---|---|
 | `codex_archive_info()` | 来源线程、rollout 快照指纹、导入选项、seed 统计 |
-| `codex_archive_search({query, limit})` | 在**整条**原始线程里做大小写不敏感子串搜索；返回 ordinal、时间、类型、片段 |
+| `codex_archive_search({query, limit})` | 在**整条**原始线程里做大小写不敏感子串搜索（≥3 字符走 FTS5 trigram 索引；<3 字符回退线性）；返回 ordinal、时间、类型、片段 |
 | `codex_archive_read({ordinal})` / `({from, to})` | 读原始条目：消息原文、工具入参与输出（完整；仅按 maxChars 裁剪显示）、可读 reasoning 摘要；加密 reasoning 明确标注不可读 |
 
 这些工具只在由本插件导入的会话里可用：全局注册，但在 `agent/created`（以及插件加载时对已有 live agents）对没有 manifest 的 agent 用 `agent.ctx.tools.restrict({deny:[...]})` 隐藏——实测普通会话里调用会得到 `unknown tool "codex_archive_info"`；有 manifest 的导入会话继续可用。
@@ -66,7 +66,7 @@
 
 `codex_handover_continue({sessionId, prompt})` 会用 profile 默认模型（`agentDefaultModel.currentSelection()`）恢复该会话；先用 `agent.inject()` 注入“接手提醒 + 本会话权威事实”上下文（**不改用户原文**），再 `agent.followup()` 发送原始 prompt。若 `agent.inject` 不可用则回退为前缀拼接。
 
-`codex_handover_manage({action:'list'})` 列出 manifest 支撑的导入会话（带 diagnostics）；`{action:'archive', sessionId}` 通过 workspace registry 归档一个会话（可逆，UI 里可 unarchive）——只接受 manifest 支撑的导入会话（含 failed 的半成品）；其它 sessionId 会被拒绝。
+`codex_handover_manage({action:'list'})` 列出 manifest 支撑的导入会话（带 diagnostics）；`{action:'archive', sessionId}` 通过 workspace registry 归档一个会话（可逆，UI 里可 unarchive）——只接受 manifest 支撑的导入会话（含 failed 的半成品）；其它 sessionId 会被拒绝。 另有 `action:'unlock'`（需 `threadId`，清手写 handover lock）与 `action:'reindex'`（需 `sessionId`，重建 FTS 搜索索引）；archive 成功时会释放属于该会话的锁。
 
 ## 默认值 / 限制（当前版本的诚实边界）
 
@@ -76,7 +76,7 @@
 - `isError` 默认 false；仅当工具输出明确出现非零退出码模式（如 `Exit code: 1`、`Process exited with code 2`、`"exit_code": 2`）时才保守推断为 true（启发式，不保证全部错误都能识别；`stats.inferredErrors` 统计）。assistant 的 commentary / phase 丢失；步的切分是启发式。
 - 历史工具名（exec / wait / ask …）对 DSH 不可用：模型可能去调它们（实测触发过 unknown tool）。
 - 不写回 Codex、不做双向同步；不自动 git checkout/switch/merge；worktree 是 detached HEAD 时会警告并按用户给的 worktree 原样继续。
-- 并发 / 所有权（advisory，不是硬锁）：`codexActivity`——存在 `~/.codex/thread-writer-locks/<threadId>.lock`，或 rollout 最近 5 分钟内有写入 → warning；DSH 侧 `storages/codex-handover/locks/<threadId>.json` 记录接手会话，同线程再次导入/接手会 warning（不阻止）。真正换手仍需用户确认 Codex 已停止。
+- 并发 / 所有权：DSH 侧 handover lock（`storages/codex-handover/locks/<threadId>.json`，v2）用 `O_EXCL` 原子获取；同线程导入默认被已有 owner 锁拒绝（除非 `forceTakeover:true` / `--force-takeover`）；archive 释放本会话的锁，`codex_handover_manage action:'unlock'` 可手动清锁。Codex 侧 `~/.codex/thread-writer-locks/<threadId>.lock`：能解析到存活 pid 或 mtime < 15 分钟 → 判定活跃，import 默认拒绝（forceTakeover 可覆盖）；否则只 warning。rollout 最近 5 分钟有写入仍只是 warning。
 - **自动漂移**：已导入会话被 resume 时，若 source rollout 的 size/mtime 变了 → 在 `agent/created` 里用 `agent.inject` 注入一条【DSH 漂移提醒】进入下一步；`codex_archive_info` / `codex_handover_manage list` 也显示 drift（changed），不阻止继续用旧快照。
 - 幂等：相同快照（rollout 路径+size+mtime+lastOrdinal+sha256）重复导入会返回已有会话（deduplicated=true），`forceNew` / `--new` 才强制新建；源变化后是新快照 → 新会话并提示 supersedes。import 不是原子事务：现在会先写 manifest（importState=preparing），失败时标 `failed`，若已创建会话会尝试 `archiveSession`（尽力而为；DSH 没有删除 API，仍可能留下需手工归档的会话）。
 - 取消：导入中对话框出现“取消导入”按钮（AbortController）→ 请求 abort → 服务端 analyzeRollout/各阶段检查 signal 抛 AbortError（若已建会话仍按失败路径尝试归档）。预览仍不可取消。
@@ -84,7 +84,7 @@
 - **Codex 版本守卫**：`session_meta.cli_version` 不在已测试的 `0.171` 系列（实际测试 `0.171.0-alpha.13.2`）→ 预览给警告、import **默认拒绝**并提示；可用 `allowUntestedCodexVersion`（profile config）/ `--allow-untested` / 工具参数 `allowUntestedCodexVersion` 放行。同系列其它补丁/预发布版本只警告；`history_mode` 不是 `paginated` 只警告（legacy 仅有同形状合成 fixture，无真实样本）；缺 `session_meta` / `cli_version` 也只警告。
 - 模型 / preset：导入会话不带 `agentOptions`（与官方 DeepSeek chat import 相同），靠 DSH 默认或用户选择；没有默认模型的 profile 直接 resume 会报 `has no provider/model`。
 - 对话框：中 / 英 i18n；有“选择目录…”按钮；导入有真实分阶段进度（analyze 按字节 1→58%，seed 62%，create 64→79%，agent 80→87%，attach 89→92%，archive 93→100%）；预览仍为转圈。浅色主题、英文界面、键盘 / a11y 全流程未系统验证。
-- `codex_archive_search` 每次线性扫整份 rollout（本机 235 MB）；没有 FTS 索引。zstd `.jsonl.zst` 的 `codex_archive_read` 使用有界 LRU 缓存（`zstdCacheBytes`，默认 64 MiB；按 size+mtime 失效）。
+- `codex_archive_search`：≥3 字符的查询首次使用时在 sidecar 建 FTS5 trigram 索引（`search.sqlite`，由 `node:sqlite` 提供）；短查询/索引不可用时回退线性扫描；`codex_handover_manage action:'reindex'` 可重建。zstd `.jsonl.zst` 的 `codex_archive_read` 使用有界 LRU 缓存（`zstdCacheBytes`，默认 64 MiB；按 size+mtime 失效）。
 - 自动化测试见“开发与测试”一节（34 个测试；Windows / Linux WSL 本地跑过，GitHub Actions 三 OS 通过）。真实 DSH Host e2e 只在 Windows 上人工跑过；CI 不跑真实 DSH。
 
 ## 配置
