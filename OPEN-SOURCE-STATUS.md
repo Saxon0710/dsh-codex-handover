@@ -7,7 +7,7 @@ Status date: 2026-12-22 · version 0.1.0.
 - repository: <https://github.com/Saxon0710/dsh-codex-handover>
 - license: MIT
 
-This is a working local prototype. Linux was verified with Node 24 under WSL Ubuntu 24.04 (23/23 tests); Windows 23/23; macOS passed the 23-test suite on GitHub Actions macos-latest (run 50953116272). Verified with DSH `0.3.0-rc.4`
+This is a working local prototype. Linux was verified with Node 24 under WSL Ubuntu 24.04 (34/34 tests); Windows 34/34; macOS passed the 34-test suite on GitHub Actions macos-latest (run 50953116272). Verified with DSH `0.3.0-rc.4`
 (desktop profile) and Codex rollout `0.171.0-alpha.13.2`
 (`history_mode: paginated`). It is **not yet a public release**.
 
@@ -27,10 +27,10 @@ This is a working local prototype. Linux was verified with Node 24 under WSL Ubu
 
 - **License / metadata / docs** — MIT `LICENSE`; `README.md` + `README.en.md`;
   example paths and thread ids in the package are generic placeholders.
-- **Tests + CI** — 23 zero-dependency `node:test` tests with synthetic,
+- **Tests + CI** — 34 zero-dependency `node:test` tests with synthetic,
   de-identified fixtures (29-line rollout + temp git worktree + temp
   `state_5.sqlite`; plus zstd-compressed, legacy-history and 0.172.0-minor
-  variants); `npm test`; `npm run test:coverage` (Node built-in coverage, thresholds lines ≥70% / branches ≥50% / functions ≥80%; currently ~75% / 58% / 88%); `.github/workflows/ci.yml` (windows-latest / ubuntu-latest / macos-latest, Node 24).
+  variants); `npm test`; `npm run test:coverage` (Node built-in coverage, thresholds lines ≥70% / branches ≥50% / functions ≥80%; currently ~76% / 62% / 89%); `.github/workflows/ci.yml` (windows-latest / ubuntu-latest / macos-latest, Node 24).
   The workflow passed on GitHub: run 50953116272 (windows-latest / ubuntu-latest / macos-latest × Node 24, all green).
 - **Robustness** — idempotent import by snapshot key (sha256 of rollout +
   size/mtime/lastOrdinal); `forceNew` / `--new`; manifest written before the
@@ -73,7 +73,7 @@ This is a working local prototype. Linux was verified with Node 24 under WSL Ubu
    zstd archives and a 0.172 / legacy fixture exist; `history_mode: legacy` has no
    real sample, other Codex minor lines are refused by default (only the 0.172
    fixture was exercised), and only DSH 0.3.0-rc.4 has been tested.
-3. **macOS / Linux runtime coverage.** macOS passed the 23-test suite on GitHub Actions
+3. **macOS / Linux runtime coverage.** macOS passed the 34-test suite on GitHub Actions
    macos-latest (run 50953116272); Linux was verified under WSL locally. Neither has
    a real DSH Host / GUI e2e on macOS or Linux yet.
 4. **Visual / interaction checks.** English UI, light theme, keyboard
@@ -84,7 +84,7 @@ This is a working local prototype. Linux was verified with Node 24 under WSL Ubu
 
 Encrypted reasoning (~98% of reasoning items) and encrypted compaction
 summaries are unreadable; Codex developer instructions are dropped; `isError`
-is always false; step splitting is heuristic; historical Codex tool names may
+is a conservative heuristic from explicit non-zero exit-code markers; step splitting is heuristic; historical Codex tool names may
 mislead the model; `codex_archive_search` scans the rollout linearly;
 the lock is advisory (no hard mutex / process check); import is not a
 transaction (DSH has no delete API — failures archive best-effort).

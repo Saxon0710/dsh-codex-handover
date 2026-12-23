@@ -36,6 +36,8 @@ window.__ModuleLoader__.load({
         preview: '预览（只读）',
         previewing: '解析中…',
         previewAgain: '重新预览',
+        cancelPreview: '取消预览',
+        previewCancelled: '预览已取消。',
         confirm: '确认接手 →',
         busyWait: '请稍候…',
         cancelImport: '取消导入',
@@ -105,6 +107,8 @@ window.__ModuleLoader__.load({
         preview: 'Preview (read-only)',
         previewing: 'Analyzing…',
         previewAgain: 'Preview again',
+        cancelPreview: 'Cancel preview',
+        previewCancelled: 'Preview cancelled.',
         confirm: 'Take over →',
         busyWait: 'Please wait…',
         cancelImport: 'Cancel import',
@@ -249,6 +253,7 @@ window.__ModuleLoader__.load({
       const titleId = useId();
       const inputRef = useRef(null);
       const abortRef = useRef(null);
+      const previewAbortRef = useRef(null);
       const dialogRef = useRef(null);
       const [pathValue, setPathValue] = useState(() => { try { return localStorage.getItem('dsh.codex-handover.lastPath') || ''; } catch { return ''; } });
       const [threadValue, setThreadValue] = useState(() => { try { return localStorage.getItem('dsh.codex-handover.lastThread') || ''; } catch { return ''; } });
@@ -272,7 +277,11 @@ window.__ModuleLoader__.load({
 
       useEffect(() => {
         const onKey = (e) => {
-          if (e.key === 'Escape' && !busy) { try { e.stopPropagation(); } catch {} onClose(); return; }
+          if (e.key === 'Escape') {
+            if (phase === 'previewing') { try { e.stopPropagation(); } catch {} try { previewAbortRef.current && previewAbortRef.current.abort(); } catch {} return; }
+            if (!busy) { try { e.stopPropagation(); } catch {} onClose(); }
+            return;
+          }
           if (e.key === 'Tab') {
             // simple focus trap inside the dialog
             const root = dialogRef.current;
@@ -287,7 +296,7 @@ window.__ModuleLoader__.load({
         };
         document.addEventListener('keydown', onKey, true);
         return () => document.removeEventListener('keydown', onKey, true);
-      }, [busy, onClose]);
+      }, [busy, phase, onClose]);
 
       const remember = () => {
         try {
@@ -300,11 +309,19 @@ window.__ModuleLoader__.load({
         const wt = pathValue.trim(); const tid = threadValue.trim();
         if (!wt && !tid) { setError(t('errEmpty')); return; }
         setError(null); setPreview(null); setPhase('previewing');
+        const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        previewAbortRef.current = ac;
         try {
-          const data = await postJson('preview', { worktreePath: wt || undefined, threadId: tid || undefined });
+          const data = await postJson('preview', { worktreePath: wt || undefined, threadId: tid || undefined }, ac ? ac.signal : undefined);
           setPreview(data.preview); setPhase('previewed'); remember();
-        } catch (e) { setError(String(e && e.message ? e.message : e)); setPhase('idle'); }
+        } catch (e) {
+          if (e && (e.name === 'AbortError' || (ac && ac.signal.aborted))) setError(t('previewCancelled'));
+          else setError(String(e && e.message ? e.message : e));
+          setPhase('idle');
+        } finally { previewAbortRef.current = null; }
       };
+
+      const cancelPreview = () => { try { previewAbortRef.current && previewAbortRef.current.abort(); } catch {} };
 
       const runImport = async () => {
         if (!preview) return;
@@ -433,6 +450,7 @@ window.__ModuleLoader__.load({
         h('div', { style: S.row },
           h('button', { type: 'button', className: 'dshch-btn dshch-primary', style: S.btnPrimary, disabled: busy || !editable, onClick: runPreview },
             phase === 'previewing' ? t('previewing') : (preview ? t('previewAgain') : t('preview'))),
+          phase === 'previewing' ? h('button', { type: 'button', className: 'dshch-btn dshch-secondary', style: S.btn, onClick: cancelPreview }, t('cancelPreview')) : null,
           preview ? h('button', { type: 'button', className: 'dshch-btn dshch-primary', style: S.btnPrimary, disabled: busy || !preview.seedEstimate.fitsBudget, onClick: runImport, title: preview.seedEstimate.fitsBudget ? '' : t('overBudget') }, t('confirm')) : null,
           phase === 'importing' ? h('button', { type: 'button', className: 'dshch-btn dshch-secondary', style: S.btn, onClick: cancelImport }, t('cancelImport')) : null),
         phase === 'previewing' ? h('div', { style: S.busy, role: 'status', 'aria-live': 'polite' },

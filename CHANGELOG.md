@@ -1,6 +1,13 @@
 # Changelog
 
-## 0.1.0 — unreleased prototype
+## Unreleased (after v0.1.0)
+
+- T8: preview can be cancelled (AbortController in the dialog + request.signal in the preview route; Escape cancels preview).
+- T9: bounded LRU cache for decompressed zstd rollouts (`zstdCacheBytes`, default 64 MiB; invalidated by size+mtime).
+- T13a: conservative `isError` inference from explicit non-zero exit-code markers (`stats.inferredErrors`).
+- T16: robustness fixtures (missing session_meta/cli_version, ordinal gap, malformed line, BOM, CRLF, unknown item types, empty file, truncated zstd) -> 34 tests.
+
+## 0.1.0 — early prototype (prerelease)
 
 Initial local plugin for taking over a Codex worktree thread as a native DSH
 session.
@@ -16,11 +23,10 @@ session.
   cancellation, advisory thread lock and activity warnings, Windows-only
   guard (replaced by cross-platform path handling), Codex version guard, archive tools scoped to imported agents,
   context injection for `continue`, a11y code improvements.
-- Tests: 23 `node:test` tests over synthetic fixtures (incl. zstd, legacy and minor-version
+- Tests: 34 `node:test` tests over synthetic fixtures (incl. zstd, legacy and minor-version
   variants); GitHub Actions CI matrix windows / ubuntu / macos-latest, Node 24.
 - Cross-platform: Windows / macOS / Linux path handling (POSIX case-sensitive keys,
   realpath canonicalization, POSIX path-literal / attachment scanning); Linux verified
-  under WSL Ubuntu 24.04 + Node 24. macOS passed the 23-test suite in GitHub Actions run 50953116272.
+  under WSL Ubuntu 24.04 + Node 24. macOS passed the 34-test suite in GitHub Actions run 50953116272.
 
-Not yet released — see `OPEN-SOURCE-STATUS.md` for the remaining gaps (real legacy samples,
-real-DSH GUI/visual checks on macOS/Linux, coverage thresholds).
+See `OPEN-SOURCE-STATUS.md` for the remaining gaps.

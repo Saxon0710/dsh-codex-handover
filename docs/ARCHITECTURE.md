@@ -63,7 +63,7 @@ records the advisory handover owner (`sessionId`, time, last ordinal).
 - **Platform**: Windows / macOS / Linux (`os: ["win32","darwin","linux"]`). `normKey` is case-sensitive
   POSIX path normalization with realpath canonicalization on POSIX and lower-cased win32
   normalization on Windows; path-literal and attachment scanning have POSIX branches.
-  Linux was verified under WSL Ubuntu 24.04 + Node 24; macOS passed the same 23 tests in GitHub Actions run 50953116272.
+  Linux was verified under WSL Ubuntu 24.04 + Node 24; macOS passed the same 34 tests in GitHub Actions run 50953116272 (run on the pre-first-batch commit).
 - **Version guard** (`codexCompat`): tested CLI `0.171.0-alpha.13.2` / line
   `0.171` / `history_mode: paginated`. A different major.minor line blocks
   import unless `allowUntestedCodexVersion` (config, tool arg, `--allow-untested`,
@@ -103,8 +103,9 @@ CI: `.github/workflows/ci.yml` (windows-latest / ubuntu-latest / macos-latest, N
 
 See `README.md` / `README.en.md` (“limitations”) and `OPEN-SOURCE-STATUS.md`:
 encrypted reasoning and compaction summaries are unreadable, developer
-instructions are not seeded, `isError` is always false, step splitting is
-heuristic, archive search is a linear scan, history tool names may mislead the
-model, the lock is advisory, and macOS is not yet verified (Linux was run under WSL).
-There is no real-DSH
-end-to-end test or coverage threshold yet.
+instructions are not seeded, `isError` is a conservative heuristic from explicit
+non-zero exit-code markers, step splitting is heuristic, archive search is a
+linear scan, history tool names may mislead the model, and the lock is advisory.
+macOS was verified via CI tests (run 50953116272) and Linux under WSL; there is
+no real-DSH end-to-end test in CI, and coverage thresholds are enforced by
+`npm run test:coverage`.

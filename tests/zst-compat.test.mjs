@@ -6,7 +6,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { writeRolloutFixture, writeStateDb, tempBase, rmTemp, THREAD_ID } from './helpers/fixture.mjs';
 import { analyzeRollout, buildIndexRecords, estimateSeed, codexCompat, readCodexState, resolveThread } from '../lib/codex.mjs';
-import { importTarget, readRawOrdinal, archiveSearch, analyzeTarget, previewSummary } from '../index.js';
+import { importTarget, readRawOrdinal, archiveSearch, analyzeTarget, previewSummary, zstdCacheStats, resetZstdCache } from '../index.js';
 
 const bases = [];
 function mk(prefix) { const d = tempBase(prefix); bases.push(d); return d; }
@@ -118,13 +118,24 @@ test('zstd: importTarget imports from a .zst snapshot; manifest/read/search work
     assert.equal(manifest.source.compression, 'zstd');
     assert.ok(manifest.source.uncompressedSize > manifest.source.size);
 
-    // readRawOrdinal uses the byte offsets into the decompressed text
+    // readRawOrdinal uses the byte offsets into the decompressed text; repeated reads hit the LRU cache
+    resetZstdCache();
     const ord12 = readRawOrdinal(manifest, 12);
     assert.equal(ord12.ordinal, 12);
     assert.equal(JSON.parse(JSON.stringify(ord12)).type, 'response_item');
+    const s1 = zstdCacheStats();
+    assert.equal(s1.hits, 0);
+    assert.equal(s1.misses, 1);
+    assert.equal(s1.entries, 1);
+    assert.equal(s1.bytes, manifest.source.uncompressedSize);
+    readRawOrdinal(manifest, 12); // cache hit: no second full decompression
+    const s2 = zstdCacheStats();
+    assert.equal(s2.hits, 1);
+    assert.equal(s2.misses, 1);
     const last = readRawOrdinal(manifest, 28);
     assert.equal(last.type, 'event_msg');
     assert.equal(last.payload.type, 'turn_aborted');
+    assert.equal(zstdCacheStats().hits, 2);
 
     // archiveSearch streams the zstd rollout (does not read compressed bytes as JSON)
     const found = await archiveSearch(manifest, 'orphan output', 10);

@@ -6,3 +6,4 @@
         maxOutput: 4000
         signalCalls: 400
         allowUntestedCodexVersion: false
+        zstdCacheBytes: 67108864

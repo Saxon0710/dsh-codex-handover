@@ -9,7 +9,7 @@ Thanks for helping with `dsh-codex-handover`.
 - No npm dependencies.
 
 ```powershell
-npm test            # node --test (23 tests, ~9 s, no DSH install required)
+npm test            # node --test (34 tests, ~9 s, no DSH install required)
 node --check index.js
 node --check client.js
 node --check lib/codex.mjs

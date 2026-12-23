@@ -51,6 +51,38 @@ function listImported() {
   } catch { return []; }
 }
 
+// ---------------------------------------------------------------- zstd read cache (bounded LRU)
+// readRawOrdinal would otherwise re-decompress the whole .jsonl.zst on every read.
+let zstdCacheMaxBytes = 64 * 1024 * 1024;
+let zstdCacheTotal = 0;
+let zstdCacheHits = 0;
+let zstdCacheMisses = 0;
+const zstdCache = new Map(); // key -> Buffer; Map insertion order is the LRU order
+export function zstdCacheStats() {
+  return { entries: zstdCache.size, bytes: zstdCacheTotal, maxBytes: zstdCacheMaxBytes, hits: zstdCacheHits, misses: zstdCacheMisses };
+}
+export function resetZstdCache() { zstdCache.clear(); zstdCacheTotal = 0; zstdCacheHits = 0; zstdCacheMisses = 0; }
+function cachedRolloutBytes(file) {
+  if (!isZstdRollout(file) || zstdCacheMaxBytes <= 0) return readRolloutBytes(file);
+  let key;
+  try { const st = fs.statSync(file); key = `${file}|${st.size}|${st.mtimeMs}`; } catch { return readRolloutBytes(file); }
+  const hit = zstdCache.get(key);
+  if (hit) { zstdCache.delete(key); zstdCache.set(key, hit); zstdCacheHits++; return hit; }
+  zstdCacheMisses++;
+  const buf = readRolloutBytes(file);
+  if (buf.length > 0 && buf.length <= zstdCacheMaxBytes) {
+    while (zstdCacheTotal + buf.length > zstdCacheMaxBytes && zstdCache.size > 0) {
+      const firstKey = zstdCache.keys().next().value;
+      const old = zstdCache.get(firstKey);
+      zstdCache.delete(firstKey);
+      zstdCacheTotal -= old.length;
+    }
+    zstdCache.set(key, buf);
+    zstdCacheTotal += buf.length;
+  }
+  return buf;
+}
+
 // ---------------------------------------------------------------- activity / handover lock
 function codexThreadWriterLockFile(threadId) { return path.join(codexHome(), 'thread-writer-locks', `${threadId}.lock`); }
 function handoverLockFile(threadId) { return path.join(archiveRoot(), 'locks', `${threadId}.json`); }
@@ -325,7 +357,7 @@ function readRawOrdinal(manifest, ordinal) {
   if (!rec || rec.o !== ordinal) throw new Error('ordinal not found in archive index: ' + ordinal);
   if (isZstdRollout(manifest.source.rolloutFile)) {
     // offsets in index.jsonl are byte offsets of the DECOMPRESSED text for .jsonl.zst archives
-    const all = readRolloutBytes(manifest.source.rolloutFile);
+    const all = cachedRolloutBytes(manifest.source.rolloutFile);
     return JSON.parse(all.subarray(rec.off, rec.off + rec.len).toString('utf8').replace(/\r?\n$/, ''));
   }
   const fd = fs.openSync(manifest.source.rolloutFile, 'r');
@@ -395,6 +427,8 @@ export function apply(ctx, config = {}) {
     throw new Error('dsh-codex-handover supports Windows, macOS and Linux (process.platform = ' + process.platform + ' is not supported).');
   }
   const cfg = { budget: 450000, maxOutput: 4000, signalCalls: 400, ...config };
+  resetZstdCache();
+  zstdCacheMaxBytes = Number.isFinite(cfg.zstdCacheBytes) ? Math.max(0, cfg.zstdCacheBytes) : (64 * 1024 * 1024);
   const log = (m) => { try { ctx.logger?.info?.('[codex-handover] ' + m); } catch {} };
   const diag = { previewRoute: false, importRoute: false };
 
@@ -599,9 +633,12 @@ export function apply(ctx, config = {}) {
           const body = await request.json();
           if (!body || typeof body !== 'object') throw new Error('invalid JSON body');
           if (!body.worktreePath && !body.threadId) throw new Error('worktreePath (or threadId) is required');
-          const t = await analyzeTarget({ worktree: body.worktreePath, thread: body.threadId, signalCalls: cfg.signalCalls });
+          const t = await analyzeTarget({ worktree: body.worktreePath, thread: body.threadId, signalCalls: cfg.signalCalls, signal: request.signal });
           return reply({ ok: true, preview: previewSummary(t, cfg) });
-        } catch (e) { return reply({ ok: false, error: String(e?.message ?? e) }); }
+        } catch (e) {
+          if (e?.name === 'AbortError') return reply({ ok: false, error: 'aborted' });
+          return reply({ ok: false, error: String(e?.message ?? e) });
+        }
       },
     }), 'codex-handover: preview route');
     diag.previewRoute = true;
@@ -737,7 +774,7 @@ export function apply(ctx, config = {}) {
   try { for (const ag of ctx.agents.list()) syncAgentScope(ag); } catch {}
 
   log(`loaded ${PLUGIN_VERSION} (budget=${cfg.budget}, maxOutput=${cfg.maxOutput})`);
-  ctx.on?.('dispose', () => { indexCache.clear(); });
+  ctx.on?.('dispose', () => { indexCache.clear(); resetZstdCache(); });
 }
 
 // Exported for the test-suite (node --test); the DSH loader only needs apply/inject/name.

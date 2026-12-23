@@ -128,7 +128,7 @@ test('buildSeed turns the window into a valid-looking DSH event log', () => {
   assert.equal(ev.length, 17);
   assert.deepEqual(seed.stats, {
     turns: 1, steps: 2, assistantMessages: 2, toolCalls: 3, toolResults: 3,
-    syntheticResults: 1, truncatedOutputs: 1, skippedDeveloper: 0, skippedOther: 0,
+    syntheticResults: 1, truncatedOutputs: 1, inferredErrors: 0, skippedDeveloper: 0, skippedOther: 0,
     skippedReasoning: 1, keptReasoning: 1,
   });
   assert.equal(seed.retainedMessages, 2);
