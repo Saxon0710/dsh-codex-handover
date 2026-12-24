@@ -17,7 +17,7 @@ import {
   inspectWorktree, readCodexState, resolveThread, analyzeRollout,
   scanWorkingDirSignals, estimateSeed, composeMemo, authoritativeFacts, buildSeed, buildIndexRecords,
   truncateHandoverTitle, stripLong, normKey, fmt, messageText, outputText, reasoningSummaryText,
-  classifyUserText, codexCompat, rolloutTextStream, readRolloutBytes, isZstdRollout,
+  classifyUserText, codexCompat, rolloutTextStream, readRolloutBytes, isZstdRollout, TESTED_CODEX_LINES,
 } from './lib/codex.mjs';
 
 export const name = 'codex-handover';
@@ -155,7 +155,8 @@ async function analyzeTarget({ worktree, thread, withOffsets = false, signalCall
   const warnings = [];
   const compat = codexCompat(a);
   for (const w of compat.warnings) warnings.push(w);
-  if (compat.blocking) warnings.push(`Codex rollout version ${compat.cliVersion} is outside the tested 0.171 line; import will be refused unless allowUntestedCodexVersion is set.`);
+  if (compat.blocking) warnings.push(`Codex rollout version ${compat.cliVersion} is outside the tested Codex lines (${TESTED_CODEX_LINES.join(', ')}); import will be refused unless allowUntestedCodexVersion is set.`);
+  if (a.forkedFromId) warnings.push(`此线程是 fork/attached 线程（forked_from_id ${a.forkedFromId}${a.forkedFromOrdinalExclusive != null ? '，forked_from_ordinal_exclusive ' + a.forkedFromOrdinalExclusive : ''}）—— rollout 从 ordinal ${a.firstOrdinal} 开始，只含本段 ${fmt(a.lineCount)} 行；不包含父线程更早的历史。需要全部历史请另行导入父线程 ${a.forkedFromId}。`);
   if (!a.stableDuringRead) warnings.push(`源 rollout 在读取期间仍在增长（读前 ${fmt(a.size)} → 读后 ${fmt(a.sizeAfterRead)} 字节）；快照截止 ordinal ${a.lastOrdinal} / ${a.lastTs}。`);
   if (wt?.git?.detached) warnings.push(`给定 worktree 是 detached HEAD（${String(wt.git.head ?? '').slice(0, 10)}），不是任何分支 tip。`);
   const branchAhead = wt?.git?.branchesContainingHead?.find((b) => b.ahead > 0);
@@ -255,7 +256,7 @@ async function importTarget(ctx, { worktree, thread, cwd, budget, maxOutput, sig
   });
   throwIfAborted();
   if (target.compat?.blocking && !allowUntested) {
-    throw new Error(`Codex rollout version ${target.compat.cliVersion} is outside the tested 0.171 line; refusing to import. Set allowUntestedCodexVersion: true (or --allow-untested / profile config) to try anyway.`);
+    throw new Error(`Codex rollout version ${target.compat.cliVersion} is outside the tested Codex lines (${TESTED_CODEX_LINES.join(', ')}); refusing to import. Set allowUntestedCodexVersion: true (or --allow-untested / profile config) to try anyway.`);
   }
   if (target.activity?.codexLockActive && !forceTakeover) {
     throw new Error(`Codex thread writer lock is active for ${target.activity.codexLockFile}${target.activity.codexLockPid ? ' (pid ' + target.activity.codexLockPid + ')' : ''}; confirm Codex has stopped and pass forceTakeover:true (--force-takeover) to import anyway.`);
@@ -419,8 +420,12 @@ async function importTarget(ctx, { worktree, thread, cwd, budget, maxOutput, sig
 function readRawOrdinal(manifest, ordinal) {
   const recs = loadIndex(manifest.sessionId);
   if (!recs) throw new Error('archive index missing for session ' + manifest.sessionId);
-  const rec = recs[ordinal];
-  if (!rec || rec.o !== ordinal) throw new Error('ordinal not found in archive index: ' + ordinal);
+  // Records are in file order (normally ascending ordinal). Do NOT index the array by ordinal:
+  // 0.179 forked/attached threads start at a non-zero ordinal (e.g. 61133), so recs[61133] is undefined.
+  let rec = null;
+  { let lo = 0, hi = recs.length - 1; while (lo <= hi) { const mid = (lo + hi) >> 1; const o = recs[mid]?.o; if (o === ordinal) { rec = recs[mid]; break; } if (typeof o !== 'number') break; if (o < ordinal) lo = mid + 1; else hi = mid - 1; } }
+  if (!rec) rec = recs.find((r) => r.o === ordinal) || null;
+  if (!rec) throw new Error('ordinal not found in archive index: ' + ordinal);
   if (isZstdRollout(manifest.source.rolloutFile)) {
     // offsets in index.jsonl are byte offsets of the DECOMPRESSED text for .jsonl.zst archives
     const all = cachedRolloutBytes(manifest.source.rolloutFile);
@@ -627,7 +632,7 @@ export function apply(ctx, config = {}) {
   ctx.tools.register({
     name: 'codex_handover_import',
     description: 'Import a read-only snapshot of a local Codex worktree thread as a NEW native DSH Session whose working directory is the worktree. ONLY call after the user explicitly asks to take over that Codex thread. This creates a real DSH session (visible in the sidebar), attaches it to a workspace for that directory, and installs a read-only archive (codex_archive_* tools usable inside the new session). It never writes ~/.codex, never changes git state, and does not inherit Codex permissions. Importing the SAME snapshot again returns the existing session (deduplicated: true); pass forceNew: true to create another one on purpose. If the per-thread handover lock is owned by another session, or the Codex thread-writer lock looks active, import is refused by default; pass forceTakeover: true only after confirming it is safe.',
-    parameters: { type: 'object', properties: { worktreePath: { type: 'string', description: 'Codex worktree directory' }, threadId: { type: 'string', description: 'Codex thread id (optional)' }, cwd: { type: 'string', description: 'Working directory for the new DSH session; defaults to the worktree directory' }, maxOutputChars: { type: 'number', description: 'Per tool-output char cap inside the seed (default 4000)' }, forceNew: { type: 'boolean', description: 'Create a new session even when this exact snapshot was already imported (default false)' }, allowUntestedCodexVersion: { type: 'boolean', description: 'Proceed even when session_meta.cli_version is outside the tested 0.171 line (default false)' }, forceTakeover: { type: 'boolean', description: 'Override the per-thread DSH handover lock / active Codex writer lock (default false; only after confirming Codex has stopped)' } }, additionalProperties: false },
+    parameters: { type: 'object', properties: { worktreePath: { type: 'string', description: 'Codex worktree directory' }, threadId: { type: 'string', description: 'Codex thread id (optional)' }, cwd: { type: 'string', description: 'Working directory for the new DSH session; defaults to the worktree directory' }, maxOutputChars: { type: 'number', description: 'Per tool-output char cap inside the seed (default 4000)' }, forceNew: { type: 'boolean', description: 'Create a new session even when this exact snapshot was already imported (default false)' }, allowUntestedCodexVersion: { type: 'boolean', description: 'Proceed even when session_meta.cli_version is outside the tested Codex lines (0.171, 0.179) (default false)' }, forceTakeover: { type: 'boolean', description: 'Override the per-thread DSH handover lock / active Codex writer lock (default false; only after confirming Codex has stopped)' } }, additionalProperties: false },
     output: { schema: outObj({ ok: { type: 'boolean' }, sessionId: { type: 'string' }, title: { type: 'string' }, cwd: { type: 'string' }, attached: { type: 'boolean' }, warnings: { type: 'array' } }), render: jsonText },
     timeoutMs: 600000,
     async execute(args, exec) {
@@ -909,7 +914,7 @@ export function apply(ctx, config = {}) {
         const allowUntested = rest.includes('--allow-untested');
         const forceTakeover = rest.includes('--force-takeover');
         if (action === 'help' || (!wtArg && !thread)) {
-          return { kind: 'success', text: '用法:\n/codex-takeover preview "<worktree 路径>" [--thread <id>]\n/codex-takeover import "<worktree 路径>" [--cwd <DSH 工作目录>] [--thread <id>] [--new] [--allow-untested] [--force-takeover]\n\npreview 只读不改任何东西；import 默认幂等（相同快照返回已有会话），加 --new 才会强制新建；Codex cli_version 不在已测试的 0.171 系列时默认拒绝导入，加 --allow-untested 才放行；线程已被其它 DSH 会话接手或 Codex 写锁活跃时默认拒绝，加 --force-takeover 才覆盖。不改 Codex 数据、不改 git。' };
+          return { kind: 'success', text: '用法:\n/codex-takeover preview "<worktree 路径>" [--thread <id>]\n/codex-takeover import "<worktree 路径>" [--cwd <DSH 工作目录>] [--thread <id>] [--new] [--allow-untested] [--force-takeover]\n\npreview 只读不改任何东西；import 默认幂等（相同快照返回已有会话），加 --new 才会强制新建；Codex cli_version 不在已测试的 0.171 / 0.179 系列时默认拒绝导入，加 --allow-untested 才放行；线程已被其它 DSH 会话接手或 Codex 写锁活跃时默认拒绝，加 --force-takeover 才覆盖。不改 Codex 数据、不改 git。' };
         }
         if (action === 'preview') {
           const t = await analyzeTarget({ worktree: wtArg, thread, signalCalls: cfg.signalCalls });

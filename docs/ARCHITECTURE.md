@@ -70,9 +70,9 @@ pid is parsed from it or its mtime is < 15 minutes old.
 - **Platform**: Windows / macOS / Linux (`os: ["win32","darwin","linux"]`). `normKey` is case-sensitive
   POSIX path normalization with realpath canonicalization on POSIX and lower-cased win32
   normalization on Windows; path-literal and attachment scanning have POSIX branches.
-  Linux was verified under WSL Ubuntu 24.04 + Node 24; macOS passed the same 34 tests in GitHub Actions run 50953116272 (run on the pre-first-batch commit).
-- **Version guard** (`codexCompat`): tested CLI `0.171.0-alpha.13.2` / line
-  `0.171` / `history_mode: paginated`. A different major.minor line blocks
+  Linux was verified under WSL Ubuntu 24.04 + Node 24; macOS passed an earlier CI run (run 50953116272, with fewer tests); the current 42-test macOS result is pending the runner.
+- **Version guard** (`codexCompat`): tested CLI `0.171.0-alpha.13.2` / `0.179.0-alpha.5.1` / lines
+  `0.171`, `0.179` / `history_mode: paginated`. A different major.minor line blocks
   import unless `allowUntestedCodexVersion` (config, tool arg, `--allow-untested`,
   route body); same-line patches and other history modes only warn.
 - **Idempotency**: `importKey` = sha256(rollout path | size | mtimeMs |

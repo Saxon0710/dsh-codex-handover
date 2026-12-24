@@ -5,9 +5,10 @@
 - T8: preview can be cancelled (AbortController in the dialog + request.signal in the preview route; Escape cancels preview).
 - T9: bounded LRU cache for decompressed zstd rollouts (`zstdCacheBytes`, default 64 MiB; invalidated by size+mtime).
 - T13a: conservative `isError` inference from explicit non-zero exit-code markers (`stats.inferredErrors`).
-- T16: robustness fixtures (missing session_meta/cli_version, ordinal gap, malformed line, BOM, CRLF, unknown item types, empty file, truncated zstd) -> 34 tests.
+- T16: robustness fixtures (missing session_meta/cli_version, ordinal gap, malformed line, BOM, CRLF, unknown item types, empty file, truncated zstd) -> 42 tests.
 - T10: lazy FTS5 trigram sidecar search index (`search.sqlite`) for queries >=3 chars, linear fallback, `reindex`.
 - T11: per-thread handover owner lock (atomic O_EXCL, forceTakeover, unlock / release on archive) + Codex writer-lock activity detection.
+- Codex 0.179.0-alpha.5.1 support: new tested line; forked/attached threads have a non-zero first ordinal (e.g. 61133) and emit a fork-range warning; archive index lookup no longer assumes recs[ordinal].
 
 ## 0.1.0 — early prototype (prerelease)
 
@@ -29,6 +30,6 @@ session.
   variants); GitHub Actions CI matrix windows / ubuntu / macos-latest, Node 24.
 - Cross-platform: Windows / macOS / Linux path handling (POSIX case-sensitive keys,
   realpath canonicalization, POSIX path-literal / attachment scanning); Linux verified
-  under WSL Ubuntu 24.04 + Node 24. macOS passed the 34-test suite in GitHub Actions run 50953116272.
+  under WSL Ubuntu 24.04 + Node 24. macOS passed an earlier CI run (run 50953116272, fewer tests); recent macOS runners were queued/cancelled.
 
 See `OPEN-SOURCE-STATUS.md` for the remaining gaps.

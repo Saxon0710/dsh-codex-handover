@@ -174,7 +174,7 @@ test('other Codex minor fixture (0.172.0): codexCompat blocks and importTarget r
     assert.equal(c.lineageTested, false);
 
     const { ctx, calls } = fakeCtx();
-    await assert.rejects(importTarget(ctx, { thread: THREAD_ID, budget: 450000, maxOutput: 4000 }), /outside the tested 0\.171 line; refusing to import/);
+    await assert.rejects(importTarget(ctx, { thread: THREAD_ID, budget: 450000, maxOutput: 4000 }), /outside the tested Codex lines \(0\.171, 0\.179\); refusing to import/);
     assert.equal(calls.created, null, 'blocked import must not create a session');
 
     const allowed = await importTarget(ctx, { thread: THREAD_ID, budget: 450000, maxOutput: 4000, forceNew: true, allowUntested: true });

@@ -255,6 +255,12 @@ test('codexCompat: tested version passes; a different major.minor line is blocki
   assert.equal(ok.blocking, false);
   assert.equal(ok.warnings.length, 0);
 
+  const v179 = codexCompat({ ...a, cliVersion: '0.179.0-alpha.5.1' });
+  assert.equal(v179.tested, true);
+  assert.equal(v179.lineageTested, true);
+  assert.equal(v179.blocking, false);
+  assert.equal(v179.warnings.length, 0);
+
   const sameLine = codexCompat({ ...a, cliVersion: '0.171.0-alpha.99' });
   assert.equal(sameLine.tested, false);
   assert.equal(sameLine.lineageTested, true);

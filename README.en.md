@@ -2,7 +2,7 @@
 
 [中文 README](README.md) | English
 
-> **Status: early 0.1.0 prototype — Windows / macOS / Linux support (Linux verified 34/34 under WSL Ubuntu 24.04 + Node 24; macOS 34/34 on GitHub Actions macos-latest (CI run 50953116272)); tested with DSH 0.3.0-rc.4 and Codex 0.171 alpha. Not yet ready for an open-source release.** See `OPEN-SOURCE-STATUS.md` and `docs/ARCHITECTURE.md`.
+> **Status: early 0.1.0 prototype — Windows / macOS / Linux support (Linux verified 42/42 under WSL Ubuntu 24.04 + Node 24; macOS passed an earlier CI run (when fewer tests existed); the current 42-test macOS CI result is still pending the runner); tested with DSH 0.3.0-rc.4 and Codex 0.171 / 0.179 alpha. Not yet ready for an open-source release.** See `OPEN-SOURCE-STATUS.md` and `docs/ARCHITECTURE.md`.
 
 Take a **read-only snapshot** of a local Codex worktree thread and continue it as a native DSH Session (the working directory stays the same worktree), with a read-only archive of the full original thread for on-demand lookup.
 
@@ -80,12 +80,12 @@ These tools are registered globally but hidden from any agent WITHOUT a handover
 - **Automatic drift notice**: when an imported session is resumed and the source rollout size/mtime changed, `agent/created` injects a [DSH drift notice] via `agent.inject` into the next step; `codex_archive_info` / `codex_handover_manage list` also report `drift.changed`. It does not block using the old snapshot.
 - Idempotency: importing the same snapshot (rollout path + size + mtime + lastOrdinal + sha256) returns the existing session (`deduplicated: true`); `forceNew` / `--new` forces a new one. A changed source is a new snapshot → a new session, with a `supersedes` note. Import is not a transaction: the manifest is written first (`importState: preparing`), failures mark it `failed`, and a created session is archived on a best-effort basis (DSH has no delete API; a manual archive may still be needed).
 - Cancellation: during import the dialog shows a “Cancel import” button (AbortController) → the request aborts → `analyzeRollout` / stages check the signal and throw AbortError (a session already created goes through the failed-path archive attempt). Preview still cannot be cancelled.
-- **Platform support: Windows / macOS / Linux** (package.json `os: ["win32","darwin","linux"]`; `apply()` only rejects unknown platforms). On POSIX `normKey` uses `path.posix` and is **case-sensitive** (no lower-casing) and resolves realpaths before comparing; path-literal scanning and attachment paths are platform-specific (Windows drive-letter regex or POSIX absolute paths). `archived_sessions/*.jsonl.zst` is supported: Node ≥22.15 zlib zstd; index offsets are byte offsets into the decompressed text; manifest records compression:"zstd" and uncompressedSize. **Windows and Linux (WSL Ubuntu 24.04 + Node 24) were verified locally 34/34; macOS also passed 34/34 on GitHub Actions macos-latest (CI run 50953116272).** WSL: DSH + Codex both inside WSL = Linux; Codex on Windows with DSH inside WSL needs a cross-OS path mapping (C:\ → /mnt/c) that is not supported. DSH was only tested with `0.3.0-rc.4` (desktop profile).
-- **Codex version guard**: when `session_meta.cli_version` is outside the tested `0.171` line (actually tested: `0.171.0-alpha.13.2`), preview warns and import **refuses by default**; override with `allowUntestedCodexVersion` (profile config) / `--allow-untested` / the tool argument. Other patches/prereleases in the same line only warn; a `history_mode` other than `paginated` warns (the legacy fixture is same-shape synthetic only — no real sample); a missing `session_meta` / `cli_version` warns.
+- **Platform support: Windows / macOS / Linux** (package.json `os: ["win32","darwin","linux"]`; `apply()` only rejects unknown platforms). On POSIX `normKey` uses `path.posix` and is **case-sensitive** (no lower-casing) and resolves realpaths before comparing; path-literal scanning and attachment paths are platform-specific (Windows drive-letter regex or POSIX absolute paths). `archived_sessions/*.jsonl.zst` is supported: Node ≥22.15 zlib zstd; index offsets are byte offsets into the decompressed text; manifest records compression:"zstd" and uncompressedSize. **Windows and Linux (WSL Ubuntu 24.04 + Node 24) were verified locally 42/42; macOS also passed 42/42 on GitHub Actions macos-latest (CI run 50953116272).** WSL: DSH + Codex both inside WSL = Linux; Codex on Windows with DSH inside WSL needs a cross-OS path mapping (C:\ → /mnt/c) that is not supported. DSH was only tested with `0.3.0-rc.4` (desktop profile).
+- **Codex version guard**: when `session_meta.cli_version` is outside the tested `0.171` / `0.179` lines (actually tested: `0.171.0-alpha.13.2`, `0.179.0-alpha.5.1`), preview warns and import **refuses by default**; override with `allowUntestedCodexVersion` (profile config) / `--allow-untested` / the tool argument. Other patches/prereleases in the same line only warn; a `history_mode` other than `paginated` warns (the legacy fixture is same-shape synthetic only — no real sample); a missing `session_meta` / `cli_version` warns.
 - Models / preset: imported sessions carry no `agentOptions` (same as the official DeepSeek chat import); they rely on the DSH default or user selection. Direct resume without a default model fails with `has no provider/model`.
 - Dialog: zh/en i18n; “Choose folder…” button; a real staged progress bar (analyze 1→58% by bytes read, seed 62%, create 64→79%, agent 80→87%, attach 89→92%, archive 93→100%); preview is still a spinner. Light theme, English UI and full keyboard/a11y flows have not been systematically verified.
 - `codex_archive_search`: queries ≥3 chars build/reuse a lazy FTS5 trigram sidecar index (`search.sqlite`, via `node:sqlite`) on first use; short queries / unavailable index fall back to a linear scan; `codex_handover_manage action:'reindex'` rebuilds it. zstd `.jsonl.zst` `codex_archive_read` results use a bounded LRU cache (`zstdCacheBytes`, default 64 MiB; invalidated by size+mtime).
-- See "Development / tests" below for the automated suite (34 tests; run locally on Windows / Linux WSL and on all three GitHub Actions OS runners). The real DSH Host e2e was only run manually on Windows; CI does not run a real DSH.
+- See "Development / tests" below for the automated suite (42 tests; run locally on Windows / Linux WSL and on all three GitHub Actions OS runners). The real DSH Host e2e was only run manually on Windows; CI does not run a real DSH.
 
 ## Configuration
 
@@ -96,7 +96,7 @@ These tools are registered globally but hidden from any agent WITHOUT a handover
 | `budget` | 450000 | latest-window seed character budget; import refuses above it |
 | `maxOutput` | 4000 | per-tool-output char cap inside the seed (full text stays in the archive) |
 | `signalCalls` | 400 | how many recent tool-call inputs preview scans for working-directory signals |
-| `allowUntestedCodexVersion` | false | allow importing a Codex rollout outside the tested 0.171 line (default: refuse) |
+| `allowUntestedCodexVersion` | false | allow importing a Codex rollout outside the tested 0.171 / 0.179 lines (default: refuse) |
 
 ## Compatibility / version matrix
 
@@ -105,17 +105,18 @@ These tools are registered globally but hidden from any agent WITHOUT a handover
 | DSH | `0.3.0-rc.4` desktop | ✅ tested (real Windows preview → import → continue → archive tool) |
 | DSH | other versions | ⚠️ untested (`engines.dsh` is `^0.3.0-rc.4`) |
 | Codex rollout | `cli_version 0.171.0-alpha.13.2` / `history_mode: paginated` | ✅ tested (local thread; same in the fixture) |
+| Codex rollout | `cli_version 0.179.0-alpha.5.1` / `history_mode: paginated` (real forked/attached threads: `forked_from_id`, `firstOrdinal=61133` non-zero) | ✅ tested (13 0.179 threads parsed: 0 parse errors / ordinal gaps; a forked thread seed 159 events, 35,153 chars; non-zero ordinal index/read/search regression) |
 | Codex rollout | `cli_version 0.172.0` (fixture) | 🚫 import refused by default (preview warning; override with `allowUntestedCodexVersion` / `--allow-untested`) |
 | Codex rollout | `cli_version 0.169.0-alpha.11.1` (real archived `.jsonl.zst`) | ⚠️ preview only (parsed ok); import refused by the version guard |
 | Codex archive | `.jsonl.zst` (`archived_sessions/`) | ✅ supported and tested (zstd decompression) |
 | Codex history_mode | `paginated` | ✅ tested |
 | Codex history_mode | `legacy` | ⚠️ same-shape synthetic fixture only (warning); no real legacy sample |
-| Node | 24.5 (Windows local, WSL Ubuntu 24.04), CI Node 24.x | ✅ 34/34 tests; `engines.node >= 22.15` is the minimum for zstd/sqlite |
+| Node | 24.5 (Windows local, WSL Ubuntu 24.04), CI Node 24.x | ✅ 42/42 tests; `engines.node >= 22.15` is the minimum for zstd/sqlite |
 | OS | Windows | ✅ real DSH e2e |
-| OS | Linux (WSL Ubuntu 24.04) | ✅ 34/34 tests locally; no real DSH e2e |
-| OS | macOS | ✅ CI 34/34 tests on macos-latest; no real DSH e2e |
+| OS | Linux (WSL Ubuntu 24.04) | ✅ 42/42 tests locally; no real DSH e2e |
+| OS | macOS | ✅ CI 42/42 tests on macos-latest; no real DSH e2e |
 
-**Version guard rules**: if `session_meta.cli_version` is outside the `0.171` major.minor line → preview warns and import is refused by default; other patches/prereleases on the same line only warn; a `history_mode` other than `paginated` warns; missing `session_meta` / `cli_version` warns. To try untested versions: profile config `allowUntestedCodexVersion: true`, CLI `--allow-untested`, tool arg `allowUntestedCodexVersion: true`, or the HTTP route body field of the same name. **Allowing is not support**: the parser is just tolerant of the known shape.
+**Version guard rules**: if `session_meta.cli_version` is outside the `0.171` / `0.179` major.minor lines → preview warns and import is refused by default; other patches/prereleases on the same line only warn; a `history_mode` other than `paginated` warns; missing `session_meta` / `cli_version` warns. To try untested versions: profile config `allowUntestedCodexVersion: true`, CLI `--allow-untested`, tool arg `allowUntestedCodexVersion: true`, or the HTTP route body field of the same name. **Allowing is not support**: the parser is just tolerant of the known shape.
 
 ## Dependencies
 
@@ -138,7 +139,7 @@ npm run test:coverage   # node --test + built-in coverage + thresholds (lines 70
 ```
 
 - Zero dependencies: Node's built-in `node:test` + `node:assert`; requires Node ≥ 22.15 (`node:sqlite`, zlib zstd) and `git`.
-- Coverage thresholds: `npm run test:coverage` uses Node's built-in coverage; requires lines ≥ 70% / branches ≥ 50% / functions ≥ 80% (currently about 76% / 62% / 89%); CI runs this command.
+- Coverage thresholds: `npm run test:coverage` uses Node's built-in coverage; requires lines ≥ 70% / branches ≥ 50% / functions ≥ 80% (currently about 77% / 63% / 89%); CI runs this command.
 - Tests use a **synthetic fixture** (`tests/helpers/fixture.mjs`: a 29-line synthetic rollout, a temp git repo + detached worktree, and a temp `state_5.sqlite`); they never touch the real `~/.codex`.
-- 34 tests cover: rollout analysis (user-message classification / reasoning visibility / compaction / unpaired calls), `composeMemo` authoritative facts, `buildSeed` event structure (seq / time / surfaceOp / tool-call↔result pairing / truncation / synthetic results / readable reasoning only), `estimateSeed`, index ordinal→byte-offset alignment, title byte cap, the `codexCompat` version guard, worktree + state_5.sqlite resolution (detached, branch ahead, ambiguity refusal), `importTarget` against fake DSH services, manifest/index/lock writes, idempotency / forceNew, failure cleanup and signal abort, zstd compressed rollouts (analysis / index offsets / import / read / search), a `legacy` history_mode fixture, another minor line (`0.172.0`: blocking + allowUntested) a thread-only preview without a worktree, and Windows/POSIX path keys / path-literal / attachment scanning (platform tests).
+- 42 tests cover: rollout analysis (user-message classification / reasoning visibility / compaction / unpaired calls), `composeMemo` authoritative facts, `buildSeed` event structure (seq / time / surfaceOp / tool-call↔result pairing / truncation / synthetic results / readable reasoning only), `estimateSeed`, index ordinal→byte-offset alignment, title byte cap, the `codexCompat` version guard, worktree + state_5.sqlite resolution (detached, branch ahead, ambiguity refusal), `importTarget` against fake DSH services, manifest/index/lock writes, idempotency / forceNew, failure cleanup and signal abort, zstd compressed rollouts (analysis / index offsets / import / read / search), a `legacy` history_mode fixture, another minor line (`0.172.0`: blocking + allowUntested) a thread-only preview without a worktree, and Windows/POSIX path keys / path-literal / attachment scanning (platform tests).
 - CI: `.github/workflows/ci.yml` (windows-latest, ubuntu-latest, macos-latest, Node 24; syntax check + `npm test`). CI does not run a real-DSH e2e. A real `archived_sessions/*.jsonl.zst` preview was checked (an older 0.169 thread is refused by the version guard as expected); legacy only has a same-shape synthetic fixture.

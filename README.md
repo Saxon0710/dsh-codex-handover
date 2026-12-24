@@ -2,7 +2,7 @@
 
 [English](README.en.md) | 中文
 
-> **状态：早期版本（0.1.0）——Windows / macOS / Linux 支持（Linux 已在 WSL Ubuntu 24.04 + Node 24 实测 34/34；macOS 已在 GitHub Actions macos-latest 通过 34/34（CI run 50953116272））；DSH 0.3.0-rc.4 + Codex 0.171 alpha 实测原型，尚未达到开源发布标准。** 详见 `OPEN-SOURCE-STATUS.md` 与 `docs/ARCHITECTURE.md`。
+> **状态：早期版本（0.1.0）——Windows / macOS / Linux 支持（Linux 已在 WSL Ubuntu 24.04 + Node 24 实测 42/42；macOS 只在早期 CI 通过过（当时测试更少；当前 42-test suite 的 macOS 结果仍待 runner））；DSH 0.3.0-rc.4 + Codex 0.171 / 0.179 alpha 实测原型，尚未达到开源发布标准。** 详见 `OPEN-SOURCE-STATUS.md` 与 `docs/ARCHITECTURE.md`。
 
 把本地 Codex 的 worktree 线程**只读快照**接手为一个原生 DSH Session（工作目录还是同一个 worktree），并给新会话一个只读档案，用来按需查完整原始历史。
 
@@ -80,12 +80,12 @@
 - **自动漂移**：已导入会话被 resume 时，若 source rollout 的 size/mtime 变了 → 在 `agent/created` 里用 `agent.inject` 注入一条【DSH 漂移提醒】进入下一步；`codex_archive_info` / `codex_handover_manage list` 也显示 drift（changed），不阻止继续用旧快照。
 - 幂等：相同快照（rollout 路径+size+mtime+lastOrdinal+sha256）重复导入会返回已有会话（deduplicated=true），`forceNew` / `--new` 才强制新建；源变化后是新快照 → 新会话并提示 supersedes。import 不是原子事务：现在会先写 manifest（importState=preparing），失败时标 `failed`，若已创建会话会尝试 `archiveSession`（尽力而为；DSH 没有删除 API，仍可能留下需手工归档的会话）。
 - 取消：导入中对话框出现“取消导入”按钮（AbortController）→ 请求 abort → 服务端 analyzeRollout/各阶段检查 signal 抛 AbortError（若已建会话仍按失败路径尝试归档）。预览仍不可取消。
-- 平台：支持 **Windows / macOS / Linux**（package.json `os: ["win32","darwin","linux"]`；`apply()` 仅拦截未知平台）。POSIX 下 `normKey` 用 `path.posix` 且**不转小写**（大小写敏感）、比较前用 realpath 规范化；路径字面量扫描 / 附件路径按平台分支（Windows 盘符正则或 POSIX 绝对路径）。`archived_sessions/*.jsonl.zst` 已支持：Node ≥22.15 的 zlib zstd 解压；索引偏移是解压后文本的字节偏移；manifest 记录 compression:"zstd" 与 uncompressedSize。**Windows / Linux（WSL Ubuntu 24.04 + Node 24）本地实测 34/34；macOS 在 GitHub Actions macos-latest 也 34/34（CI run 50953116272）**。WSL：Node/Codex 都在 WSL 内时等同 Linux；Codex 在 Windows 而 DSH 在 WSL 的跨系统路径映射（C:\ → /mnt/c）未支持。DSH 只测过 `0.3.0-rc.4`（desktop profile）。
-- **Codex 版本守卫**：`session_meta.cli_version` 不在已测试的 `0.171` 系列（实际测试 `0.171.0-alpha.13.2`）→ 预览给警告、import **默认拒绝**并提示；可用 `allowUntestedCodexVersion`（profile config）/ `--allow-untested` / 工具参数 `allowUntestedCodexVersion` 放行。同系列其它补丁/预发布版本只警告；`history_mode` 不是 `paginated` 只警告（legacy 仅有同形状合成 fixture，无真实样本）；缺 `session_meta` / `cli_version` 也只警告。
+- 平台：支持 **Windows / macOS / Linux**（package.json `os: ["win32","darwin","linux"]`；`apply()` 仅拦截未知平台）。POSIX 下 `normKey` 用 `path.posix` 且**不转小写**（大小写敏感）、比较前用 realpath 规范化；路径字面量扫描 / 附件路径按平台分支（Windows 盘符正则或 POSIX 绝对路径）。`archived_sessions/*.jsonl.zst` 已支持：Node ≥22.15 的 zlib zstd 解压；索引偏移是解压后文本的字节偏移；manifest 记录 compression:"zstd" 与 uncompressedSize。**Windows / Linux（WSL Ubuntu 24.04 + Node 24）本地实测 42/42；macOS 在 GitHub Actions macos-latest 也 42/42（CI run 50953116272）**。WSL：Node/Codex 都在 WSL 内时等同 Linux；Codex 在 Windows 而 DSH 在 WSL 的跨系统路径映射（C:\ → /mnt/c）未支持。DSH 只测过 `0.3.0-rc.4`（desktop profile）。
+- **Codex 版本守卫**：`session_meta.cli_version` 不在已测试的 `0.171` / `0.179` 系列（实际测试 `0.171.0-alpha.13.2`、`0.179.0-alpha.5.1`）→ 预览给警告、import **默认拒绝**并提示；可用 `allowUntestedCodexVersion`（profile config）/ `--allow-untested` / 工具参数 `allowUntestedCodexVersion` 放行。同系列其它补丁/预发布版本只警告；`history_mode` 不是 `paginated` 只警告（legacy 仅有同形状合成 fixture，无真实样本）；缺 `session_meta` / `cli_version` 也只警告。
 - 模型 / preset：导入会话不带 `agentOptions`（与官方 DeepSeek chat import 相同），靠 DSH 默认或用户选择；没有默认模型的 profile 直接 resume 会报 `has no provider/model`。
 - 对话框：中 / 英 i18n；有“选择目录…”按钮；导入有真实分阶段进度（analyze 按字节 1→58%，seed 62%，create 64→79%，agent 80→87%，attach 89→92%，archive 93→100%）；预览仍为转圈。浅色主题、英文界面、键盘 / a11y 全流程未系统验证。
 - `codex_archive_search`：≥3 字符的查询首次使用时在 sidecar 建 FTS5 trigram 索引（`search.sqlite`，由 `node:sqlite` 提供）；短查询/索引不可用时回退线性扫描；`codex_handover_manage action:'reindex'` 可重建。zstd `.jsonl.zst` 的 `codex_archive_read` 使用有界 LRU 缓存（`zstdCacheBytes`，默认 64 MiB；按 size+mtime 失效）。
-- 自动化测试见“开发与测试”一节（34 个测试；Windows / Linux WSL 本地跑过，GitHub Actions 三 OS 通过）。真实 DSH Host e2e 只在 Windows 上人工跑过；CI 不跑真实 DSH。
+- 自动化测试见“开发与测试”一节（42 个测试；Windows / Linux WSL 本地跑过，GitHub Actions 三 OS 通过）。真实 DSH Host e2e 只在 Windows 上人工跑过；CI 不跑真实 DSH。
 
 ## 配置
 
@@ -96,7 +96,7 @@
 | `budget` | 450000 | latest-window seed 字符预算；超了 import 拒绝 |
 | `maxOutput` | 4000 | 单条工具输出进 seed 的字符上限（完整原文仍可 archive 读到） |
 | `signalCalls` | 400 | preview 扫多少个最近工具入参来推断“实际工作目录”信号 |
-| `allowUntestedCodexVersion` | false | 为 true 时允许导入不在已测试 0.171 系列的 Codex rollout（默认拒绝） |
+| `allowUntestedCodexVersion` | false | 为 true 时允许导入不在已测试 0.171 / 0.179 系列的 Codex rollout（默认拒绝） |
 
 ## 兼容性 / 版本矩阵
 
@@ -105,17 +105,18 @@
 | DSH | `0.3.0-rc.4` desktop | ✅ 实测（Windows 真实 preview → import → continue → archive 工具） |
 | DSH | 其他版本 | ⚠️ 未测试（`engines.dsh` 为 `^0.3.0-rc.4`） |
 | Codex rollout | `cli_version 0.171.0-alpha.13.2` / `history_mode: paginated` | ✅ 实测（本机线程；fixture 同样） |
+| Codex rollout | `cli_version 0.179.0-alpha.5.1` / `history_mode: paginated`（真实 forked/attached 线程：`forked_from_id`、`firstOrdinal=61133` 非 0） | ✅ 实测（13 个 0.179 线程解析：parseErrors 0 / ordinal gaps 0；其中 fork 线程 seed 159 events、35,153 chars；非 0 ordinal 的索引/读取/搜索已回归） |
 | Codex rollout | `cli_version 0.172.0`（fixture） | 🚫 默认拒绝导入（预览 warning；`allowUntestedCodexVersion` / `--allow-untested` 可放行） |
 | Codex rollout | `cli_version 0.169.0-alpha.11.1`（真实 archived `.jsonl.zst`） | ⚠️ 只验证过 preview（解析成功）；import 被版本守卫默认拒绝 |
 | Codex archive | `.jsonl.zst`（`archived_sessions/`） | ✅ 支持并测试（zstd 解压） |
 | Codex history_mode | `paginated` | ✅ 实测 |
 | Codex history_mode | `legacy` | ⚠️ 只有同形合成 fixture（只 warning）；没有真实 legacy 样本 |
-| Node | 24.5（Windows 本机、WSL Ubuntu 24.04）、CI Node 24.x | ✅ 34/34 tests；`engines.node >= 22.15` 是 zstd/sqlite 最低要求 |
+| Node | 24.5（Windows 本机、WSL Ubuntu 24.04）、CI Node 24.x | ✅ 42/42 tests；`engines.node >= 22.15` 是 zstd/sqlite 最低要求 |
 | OS | Windows | ✅ 真机 DSH e2e |
-| OS | Linux（WSL Ubuntu 24.04） | ✅ 34/34 tests（本地）；无真实 DSH e2e |
-| OS | macOS | ✅ CI 34/34 tests（macos-latest）；无真机 DSH e2e |
+| OS | Linux（WSL Ubuntu 24.04） | ✅ 42/42 tests（本地）；无真实 DSH e2e |
+| OS | macOS | ✅ CI 42/42 tests（macos-latest）；无真机 DSH e2e |
 
-**版本守卫规则**：`session_meta.cli_version` 的 major.minor 不在 `0.171` 线 → 预览警告、import 默认拒绝；同线其它补丁/预发布只警告；`history_mode` 不是 `paginated` 只警告；缺 `session_meta` / `cli_version` 只警告。要尝试未测试版本：profile config `allowUntestedCodexVersion: true`、命令行 `--allow-untested`、工具参数 `allowUntestedCodexVersion: true` 或 HTTP route body 同名 boolean。**放行不等于支持**：解析器只是按现有结构容错。
+**版本守卫规则**：`session_meta.cli_version` 的 major.minor 不在 `0.171` / `0.179` 线 → 预览警告、import 默认拒绝；同线其它补丁/预发布只警告；`history_mode` 不是 `paginated` 只警告；缺 `session_meta` / `cli_version` 只警告。要尝试未测试版本：profile config `allowUntestedCodexVersion: true`、命令行 `--allow-untested`、工具参数 `allowUntestedCodexVersion: true` 或 HTTP route body 同名 boolean。**放行不等于支持**：解析器只是按现有结构容错。
 
 ## 依赖
 
@@ -138,7 +139,7 @@ npm run test:coverage   # node --test + built-in coverage + thresholds (lines 70
 ```
 
 - 零依赖：Node 内置 `node:test` + `node:assert`；需要 Node ≥ 22.15（`node:sqlite`、zlib zstd）和 `git`。
-- 覆盖率门槛：`npm run test:coverage` 用 Node 内置覆盖率；要求 lines ≥ 70% / branches ≥ 50% / functions ≥ 80%（当前约 76% / 62% / 89%）；CI 跑这个命令。
+- 覆盖率门槛：`npm run test:coverage` 用 Node 内置覆盖率；要求 lines ≥ 70% / branches ≥ 50% / functions ≥ 80%（当前约 77% / 63% / 89%）；CI 跑这个命令。
 - 测试用**合成 fixture**（`tests/helpers/fixture.mjs`：29 行合成 rollout、临时 git 仓库 + detached worktree、临时 `state_5.sqlite`）；不读写真实 `~/.codex`。
-- 34 个测试覆盖：rollout 解析（用户消息分类 / reasoning 可见性 / compaction / 未配对调用）、`composeMemo` 权威事实、`buildSeed` 事件结构（seq / time / surfaceOp / tool-call↔result 配对 / 截断 / 合成结果 / 只读 reasoning）、`estimateSeed`、索引 ordinal→byte offset 对齐、标题字节截断、`codexCompat` 版本守卫、worktree + state_5.sqlite 解析（detached、分支 ahead、歧义拒绝）、`importTarget` 与假 DSH services 的调用、manifest/index/lock 写盘、幂等 / forceNew、失败清理、signal abort、zstd 压缩 rollout（分析/索引偏移/导入/读取/搜索）、`legacy` history_mode fixture、`0.172.0` 其他 minor（blocking + allowUntested）、无 worktree 的 thread-only preview、Windows/POSIX 路径键与路径字面量/附件扫描（platform tests）。
+- 42 个测试覆盖：rollout 解析（用户消息分类 / reasoning 可见性 / compaction / 未配对调用）、`composeMemo` 权威事实、`buildSeed` 事件结构（seq / time / surfaceOp / tool-call↔result 配对 / 截断 / 合成结果 / 只读 reasoning）、`estimateSeed`、索引 ordinal→byte offset 对齐、标题字节截断、`codexCompat` 版本守卫、worktree + state_5.sqlite 解析（detached、分支 ahead、歧义拒绝）、`importTarget` 与假 DSH services 的调用、manifest/index/lock 写盘、幂等 / forceNew、失败清理、signal abort、zstd 压缩 rollout（分析/索引偏移/导入/读取/搜索）、`legacy` history_mode fixture、`0.172.0` 其他 minor（blocking + allowUntested）、无 worktree 的 thread-only preview、Windows/POSIX 路径键与路径字面量/附件扫描（platform tests）。
 - CI：`.github/workflows/ci.yml`（windows-latest / ubuntu-latest / macos-latest，Node 24；语法检查 + `npm test`）。CI 不跑真实 DSH 的 e2e。真实 `archived_sessions/*.jsonl.zst` 预览已实测（旧版 0.169 被版本守卫拒绝，符合预期）；legacy 仅有同形状合成 fixture。
